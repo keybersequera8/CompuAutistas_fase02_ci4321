@@ -2,8 +2,10 @@
 
 import { mat4, vec3 } from 'gl-matrix';
 import {
+  ALTURA_CAMARA_CENITAL,
   OFFSET_MIRA_TERCERA_PERSONA,
   OFFSET_OJO_TERCERA_PERSONA,
+  VECTOR_UP_CAMARA_CENITAL,
 } from './constants';
 import type { Tanque } from './tanque';
 
@@ -91,8 +93,10 @@ export class ControladorCamara {
         this.actualizarTerceraPersona(tanque);
         break;
       case TipoCamara.Cenital:
+        this.actualizarCenital(tanque);
+        break;
       case TipoCamara.PrimeraPersona:
-        // Respaldo temporal en tercera persona mientras se implementan cenital y primera persona
+        // Respaldo temporal en tercera persona mientras se implementa primera persona
         this.actualizarTerceraPersona(tanque);
         break;
     }
@@ -104,5 +108,18 @@ export class ControladorCamara {
     vec3.transformMat4(this.ojoMundo, OFFSET_OJO_TERCERA_PERSONA, matrizBase);
     vec3.transformMat4(this.miraMundo, OFFSET_MIRA_TERCERA_PERSONA, matrizBase);
     mat4.lookAt(this.matrizVista, this.ojoMundo, this.miraMundo, VECTOR_UP_MUNDO);
+  }
+
+  // Calcula la matriz de vista cenital desde nodoBase usando norte fijo
+  private actualizarCenital(tanque: Tanque): void {
+    const matrizBase = tanque.nodoBase.matrizMundo;
+    const x = matrizBase[12];
+    const y = matrizBase[13];
+    const z = matrizBase[14];
+
+    vec3.set(this.ojoMundo, x, ALTURA_CAMARA_CENITAL, z);
+    vec3.set(this.miraMundo, x, y, z);
+    // Usa vector up fijo para evitar colinealidad y NaN al mirar hacia abajo
+    mat4.lookAt(this.matrizVista, this.ojoMundo, this.miraMundo, VECTOR_UP_CAMARA_CENITAL);
   }
 }
