@@ -162,10 +162,12 @@ const entradaUsuario: EntradaUsuario = {
 
 // Guardamos la tecla R
 let rPresionada = false;
-// Registra si el jugador presionó Espacio para disparar
-let espacioPresionado = false;
+// Registra un disparo pendiente al pulsar Espacio para ejecutarlo en update
+let disparoPendiente = false;
 // Registra si el jugador presionó C para cambiar de cámara
 let cPresionada = false;
+// Registra si el jugador presionó F para ciclar la fuerza
+let fPresionada = false;
 
 // Actualiza el estado de las teclas WASD en la entrada del usuario
 function cambiarTeclaMovimiento(e: KeyboardEvent, activo: boolean): void {
@@ -195,15 +197,20 @@ function setupInput(): void {
       rPresionada = true;
     }
 
-    // Registra la intención de disparo al presionar la tecla Espacio sin repetición
+    // Registra un disparo pendiente al presionar Espacio sin repetición
     if (e.code === 'Space' && !e.repeat) {
-      espacioPresionado = true;
+      disparoPendiente = true;
       e.preventDefault();
     }
 
     // Registra la tecla C sin repetición para alternar entre cámaras
     if (e.code === 'KeyC' && !e.repeat) {
       cPresionada = true;
+    }
+
+    // Registra la tecla F sin repetición para ciclar la fuerza
+    if (e.code === 'KeyF' && !e.repeat) {
+      fPresionada = true;
     }
 
     // Cambiamos el nivel de fuerza
@@ -224,40 +231,54 @@ function actualizarVisibilidadProyectil(escena: EscenaJuego): void {
   escena.nodoProyectil.visible = !(enPrimeraPersona && proyectil.estado === 'disponible');
 }
 
-// Procesa reinicio con R, cambio de cámara con C y disparo con Espacio
+// Procesa reinicio con R, cambio de cámara con C y fuerza con F
 function processInput(escena: EscenaJuego): void {
   // Reiniciamos el tanque y devuelve el proyectil al tubo con R
   if (rPresionada) {
+    // Restablece fuerza, limpia pendientes y reinicia el tanque y sus matrices
     state.fuerza = 1;
+    escena.tanque.establecerFuerza(state.fuerza);
+    disparoPendiente = false;
+    fPresionada = false;
+
     escena.tanque.reiniciar();
     escena.raizEscena.actualizarMatricesMundo();
-    proyectil.reiniciar(escena.tanque.nodoPuntaCañon.matrizMundo);
-    // Sincroniza la cámara tras reiniciar el tanque y sus matrices de mundo
-    camara.actualizar(escena.tanque);
-    // Reactiva todos los objetivos para reiniciar la partida
-    for (const objetivo of objetivos) {
-      objetivo.activo = true;
+
+    const matrizPunta = escena.tanque.nodoPuntaCañon.matrizMundo;
+    proyectil.reiniciar(matrizPunta);
+
+    // Reactiva todos los objetivos y sus nodos visuales para la partida
+    for (let i = 0; i < objetivos.length; i++) {
+      objetivos[i].activo = true;
+      escena.nodosObjetivos[i].visible = true;
     }
+
+    // Sincroniza de inmediato cámara, nodo visual y visibilidad del proyectil
+    camara.actualizar(escena.tanque);
+    escena.nodoProyectil.establecerPosicion(
+      proyectil.posicion[0],
+      proyectil.posicion[1],
+      proyectil.posicion[2],
+    );
+    escena.nodoProyectil.actualizarMatricesMundo();
+    actualizarVisibilidadProyectil(escena);
+
     rPresionada = false;
   }
 
   // Cambia a la siguiente cámara disponible si se presionó C
   if (cPresionada) {
     camara.siguienteCamara();
+    actualizarVisibilidadProyectil(escena);
     cPresionada = false;
   }
 
-  // Acciona el disparo del proyectil si se presionó Espacio y está disponible
-  if (espacioPresionado) {
-    if (proyectil.estado === 'disponible') {
-      escena.raizEscena.actualizarMatricesMundo();
-      proyectil.disparar(escena.tanque.nodoPuntaCañon.matrizMundo, state.fuerza);
-    }
-    espacioPresionado = false;
+  // Cicla el nivel de fuerza en orden 1, 2 y 3 al pulsar F
+  if (fPresionada) {
+    state.fuerza = state.fuerza >= 3 ? 1 : state.fuerza + 1;
+    escena.tanque.establecerFuerza(state.fuerza);
+    fPresionada = false;
   }
-
-  // Mantiene coherente la visibilidad del proyectil tras reinicio, disparo o cambio de cámara
-  actualizarVisibilidadProyectil(escena);
 }
 
 // EscenaJuego agrupa los nodos del grafo de escena necesarios para actualizar y dibujar el juego
@@ -324,6 +345,14 @@ function update(t: Tiempo, escena: EscenaJuego): void {
   // Calcula la nueva matriz de vista en CPU con el tanque actualizado
   camara.actualizar(escena.tanque);
   const matrizPunta = escena.tanque.nodoPuntaCañon.matrizMundo;
+
+  // Ejecuta el disparo pendiente con la matriz de mundo exacta de este cuadro
+  if (disparoPendiente) {
+    if (proyectil.estado === 'disponible') {
+      proyectil.disparar(matrizPunta, state.fuerza);
+    }
+    disparoPendiente = false;
+  }
 
   // Sincroniza la posición del proyectil con la punta del cañón en reposo
   proyectil.actualizarEnReposo(matrizPunta);
