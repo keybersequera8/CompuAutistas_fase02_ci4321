@@ -131,12 +131,14 @@ const objetivos: Objetivo[] = [
   { posicion: vec3.fromValues(8, 5.0, -14.0), activo: true },
 ];
 
-// EntradaUsuario almacena el estado activo de las teclas WASD para controlar la base
+// EntradaUsuario almacena el estado activo de las teclas WASD y flechas horizontales.
 interface EntradaUsuario {
   adelante: boolean;
   atras: boolean;
   izquierda: boolean;
   derecha: boolean;
+  torretaIzquierda: boolean;
+  torretaDerecha: boolean;
 }
 
 const entradaUsuario: EntradaUsuario = {
@@ -144,9 +146,11 @@ const entradaUsuario: EntradaUsuario = {
   atras: false,
   izquierda: false,
   derecha: false,
+  torretaIzquierda: false,
+  torretaDerecha: false,
 };
 
-// Input: the keydown listener only records presses. processInput handles them later, once per frame.
+// Input: the keydown listener only records presses. processInput handles them later, once per frame
 
 // Guardamos las flechas verticales para elevar o bajar el cañón
 let subir = false;
@@ -166,7 +170,9 @@ function cambiarTeclaMovimiento(e: KeyboardEvent, activo: boolean): void {
 
 // Vemos que flecha se esta usando
 function cambiarFlecha(e: KeyboardEvent, valor: boolean): void {
-  if (e.code === 'ArrowUp') subir = valor;
+  if (e.code === 'ArrowLeft') entradaUsuario.torretaIzquierda = valor;
+  else if (e.code === 'ArrowRight') entradaUsuario.torretaDerecha = valor;
+  else if (e.code === 'ArrowUp') subir = valor;
   else if (e.code === 'ArrowDown') bajar = valor;
   else return;
 
@@ -282,6 +288,7 @@ function update(t: Tiempo, escena: EscenaJuego): void {
   const dt = t.delta;
 
   escena.tanque.actualizarMovimiento(entradaUsuario, dt);
+  escena.tanque.actualizarTorreta(entradaUsuario, dt);
 
   // Movemos el cañon
   if (state.movimientoAngulo > 0) state.anguloCañon += 40 * dt;

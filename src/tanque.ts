@@ -57,6 +57,12 @@ export interface EntradaMovimientoBase {
   derecha: boolean;
 }
 
+// EntradaRotacionTorreta describe las direcciones activas para girar la torreta
+export interface EntradaRotacionTorreta {
+  torretaIzquierda: boolean;
+  torretaDerecha: boolean;
+}
+
 // Tanque administra el subárbol jerárquico del jugador, sus transformaciones locales y sus barras de fuerza
 export class Tanque {
   nodoBase: NodoEscena;
@@ -165,6 +171,19 @@ export class Tanque {
     this.nodoBase.rotacion[1] = this.anguloBase;
   }
 
+  // Actualiza el ángulo local en Y de la torreta según la entrada
+  actualizarTorreta(entrada: EntradaRotacionTorreta, dt: number): void {
+    let giro = 0;
+    if (entrada.torretaIzquierda) giro += 1;
+    if (entrada.torretaDerecha) giro -= 1;
+
+    if (giro !== 0) {
+      this.anguloTorreta += giro * VELOCIDAD_GIRO_TORRETA_RAD * dt;
+    }
+
+    this.nodoTorreta.rotacion[1] = this.anguloTorreta;
+  }
+
   // Establece la posición del tanque en el suelo dentro de los límites seguros
   establecerPosicion(x: number, z: number): void {
     this.x = limitar(x, LIMITE_SUELO_X_MIN, LIMITE_SUELO_X_MAX);
@@ -189,7 +208,7 @@ export class Tanque {
   // Rota la torreta de forma independiente sobre la base en el eje Y
   girarTorreta(direccion: number, dt: number): void {
     this.anguloTorreta += direccion * VELOCIDAD_GIRO_TORRETA_RAD * dt;
-    this.sincronizarTransformaciones();
+    this.nodoTorreta.rotacion[1] = this.anguloTorreta;
   }
 
   // Inclina el cañón en el eje X respetando los ángulos mínimo y máximo
