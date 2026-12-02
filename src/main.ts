@@ -29,6 +29,8 @@ import { colisionanEsferas, colisionaConSuelo } from './colision';
 // Importa el grafo de escena y la jerarquía del tanque
 import { NodoEscena, type GeometriaNodo } from './grafoEscena';
 import { Tanque } from './tanque';
+// Importa el controlador de cámaras de la escena
+import { ControladorCamara } from './camara';
 
 // Importa el controlador de tiempo para gestionar el ciclo del juego
 import { Tiempo } from './tiempo';
@@ -95,8 +97,8 @@ function setupScene(ff: FixedFunction): void {
   ff.setLight(0, { position: [1, 1, 0.5, 0], diffuse: [1, 1, 1, 1] });
   ff.enableLight(0);
 
-  const view = mat4.lookAt(mat4.create(), [0, 6, 21], [0, 1, -8], [0, 1, 0]);
-  ff.setViewMatrix(view);
+  // Aplica la matriz de vista inicial calculada por el controlador de cámara
+  ff.setViewMatrix(camara.obtenerMatrizVista());
   // Aspect = width / height of the drawing buffer (4:3). A wrong aspect stretches the cube.
   const projection = mat4.perspective(mat4.create(), Math.PI / 4, CANVAS_WIDTH / CANVAS_HEIGHT, 0.1, 100);
   ff.setProjectionMatrix(projection);
@@ -115,6 +117,8 @@ const state = { fuerza: 1 };
 
 // Instancia el proyectil principal del juego para controlar su estado y posición
 const proyectil = new Proyectil();
+// Instancia el controlador encargado de gestionar los modos de cámara
+const camara = new ControladorCamara();
 
 // Representa un blanco esférico flotante con su posición y estado de visibilidad
 interface Objetivo {
@@ -160,6 +164,8 @@ const entradaUsuario: EntradaUsuario = {
 let rPresionada = false;
 // Registra si el jugador presionó Espacio para disparar
 let espacioPresionado = false;
+// Registra si el jugador presionó C para cambiar de cámara
+let cPresionada = false;
 
 // Actualiza el estado de las teclas WASD en la entrada del usuario
 function cambiarTeclaMovimiento(e: KeyboardEvent, activo: boolean): void {
@@ -195,6 +201,11 @@ function setupInput(): void {
       e.preventDefault();
     }
 
+    // Registra la tecla C sin repetición para alternar entre cámaras
+    if (e.code === 'KeyC' && !e.repeat) {
+      cPresionada = true;
+    }
+
     // Cambiamos el nivel de fuerza
     if (e.code === 'Digit1') state.fuerza = 1;
     if (e.code === 'Digit2') state.fuerza = 2;
@@ -207,7 +218,7 @@ function setupInput(): void {
   });
 }
 
-// Procesa el reinicio con R y la intención de disparo con Espacio.
+// Procesa reinicio con R, cambio de cámara con C y disparo con Espacio
 function processInput(escena: EscenaJuego): void {
   // Reiniciamos el tanque y devuelve el proyectil al tubo con R
   if (rPresionada) {
@@ -215,11 +226,19 @@ function processInput(escena: EscenaJuego): void {
     escena.tanque.reiniciar();
     escena.raizEscena.actualizarMatricesMundo();
     proyectil.reiniciar(escena.tanque.nodoPuntaCañon.matrizMundo);
+    // Sincroniza la cámara tras reiniciar el tanque y sus matrices de mundo
+    camara.actualizar(escena.tanque);
     // Reactiva todos los objetivos para reiniciar la partida
     for (const objetivo of objetivos) {
       objetivo.activo = true;
     }
     rPresionada = false;
+  }
+
+  // Cambia a la siguiente cámara disponible si se presionó C
+  if (cPresionada) {
+    camara.siguienteCamara();
+    cPresionada = false;
   }
 
   // Acciona el disparo del proyectil si se presionó Espacio y está disponible
@@ -293,6 +312,8 @@ function update(t: Tiempo, escena: EscenaJuego): void {
 
   // Actualiza matrices del grafo en CPU antes de consultar la punta del cañón
   escena.raizEscena.actualizarMatricesMundo();
+  // Calcula la nueva matriz de vista en CPU con el tanque actualizado
+  camara.actualizar(escena.tanque);
   const matrizPunta = escena.tanque.nodoPuntaCañon.matrizMundo;
 
   // Sincroniza la posición del proyectil con la punta del cañón en reposo
@@ -339,9 +360,10 @@ function update(t: Tiempo, escena: EscenaJuego): void {
   }
 }
 
-// Limpia los buffers y dibuja todo el grafo de escena
+// Limpia los buffers, aplica la vista actual y dibuja el grafo de escena
 function render(gl: WebGL2RenderingContext, ff: FixedFunction, raizEscena: NodoEscena): void {
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  ff.setViewMatrix(camara.obtenerMatrizVista());
   raizEscena.renderizar(gl, ff);
 }
 
@@ -381,6 +403,8 @@ function run(canvas: HTMLCanvasElement): void {
 
   // Inicializa las matrices del grafo y ubica el proyectil en la punta del cañón
   escena.raizEscena.actualizarMatricesMundo();
+  // Sincroniza la cámara inicial tras el primer cálculo de matrices de mundo
+  camara.actualizar(escena.tanque);
   proyectil.actualizarEnReposo(escena.tanque.nodoPuntaCañon.matrizMundo);
   escena.nodoProyectil.establecerPosicion(
     proyectil.posicion[0],
