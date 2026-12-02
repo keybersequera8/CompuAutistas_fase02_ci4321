@@ -63,6 +63,12 @@ export interface EntradaRotacionTorreta {
   torretaDerecha: boolean;
 }
 
+// EntradaElevacionCañon describe las direcciones activas para subir o bajar el cañón
+export interface EntradaElevacionCañon {
+  subirCañon: boolean;
+  bajarCañon: boolean;
+}
+
 // Tanque administra el subárbol jerárquico del jugador, sus transformaciones locales y sus barras de fuerza
 export class Tanque {
   nodoBase: NodoEscena;
@@ -184,6 +190,25 @@ export class Tanque {
     this.nodoTorreta.rotacion[1] = this.anguloTorreta;
   }
 
+  // Actualiza la elevación del cañón en X dentro de sus límites seguros
+  actualizarCañon(entrada: EntradaElevacionCañon, dt: number): void {
+    let elevacion = 0;
+    if (entrada.subirCañon) elevacion += 1;
+    if (entrada.bajarCañon) elevacion -= 1;
+
+    if (elevacion !== 0) {
+      const nuevoAngulo = this.anguloCañon + elevacion * VELOCIDAD_ELEVACION_CAÑON_RAD * dt;
+      this.anguloCañon = limitar(nuevoAngulo, ANGULO_CAÑON_MIN_RAD, ANGULO_CAÑON_MAX_RAD);
+    }
+
+    this.nodoPivoteCañon.rotacion[0] = this.anguloCañon;
+  }
+
+  // Devuelve el ángulo de elevación actual del cañón en grados
+  obtenerAnguloCañonGrados(): number {
+    return (this.anguloCañon * 180) / Math.PI;
+  }
+
   // Establece la posición del tanque en el suelo dentro de los límites seguros
   establecerPosicion(x: number, z: number): void {
     this.x = limitar(x, LIMITE_SUELO_X_MIN, LIMITE_SUELO_X_MAX);
@@ -215,7 +240,7 @@ export class Tanque {
   elevarCañon(direccion: number, dt: number): void {
     const nuevoAngulo = this.anguloCañon + direccion * VELOCIDAD_ELEVACION_CAÑON_RAD * dt;
     this.anguloCañon = limitar(nuevoAngulo, ANGULO_CAÑON_MIN_RAD, ANGULO_CAÑON_MAX_RAD);
-    this.sincronizarTransformaciones();
+    this.nodoPivoteCañon.rotacion[0] = this.anguloCañon;
   }
 
   // Actualiza el nivel de fuerza y el color de cada barra indicadora
