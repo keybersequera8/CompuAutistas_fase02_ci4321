@@ -195,3 +195,18 @@ export const LIMITE_SUELO_Z_MAX: number = POSICION_SUELO[2] + LARGO_SUELO / 2 - 
 export const ANGULO_CAÑON_INICIAL_GRADOS: number = 45;
 export const ANGULO_CAÑON_MIN_GRADOS: number = 5;
 export const ANGULO_CAÑON_MAX_GRADOS: number = 90;
+
+// Posición local de la cámara en tercera persona detrás y arriba de nodoBase
+export const OFFSET_OJO_TERCERA_PERSONA: readonly [number, number, number] = [0, 4, 10];
+
+// Punto de mira local en tercera persona delante del chasis de nodoBase
+export const OFFSET_MIRA_TERCERA_PERSONA: readonly [number, number, number] = [0, 1.5, -5];
+
+// Altura fija de la cámara cenital para encuadrar el suelo dentro del rango visible
+export const ALTURA_CAMARA_CENITAL: number = 40;
+
+// Vector vertical fijo hacia el norte, ortogonal a la vista cenital hacia abajo
+export const VECTOR_UP_CAMARA_CENITAL: readonly [number, number, number] = [0, 0, -1];
+
+// Distancia hacia adelante usada para calcular el punto de mira en primera persona
+export const DISTANCIA_MIRA_PRIMERA_PERSONA: number = 10;
