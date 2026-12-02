@@ -1,17 +1,16 @@
-// Rotating cube, FixedFunction (FF) version.
+// src/main.ts: ciclo principal de entrada, actualización, grafo de escena y renderizado WebGL2
 import './style.css';
-import { mat3, mat4 } from 'gl-matrix';
-import { ATTRIB, createFixedFunction, LIGHTING } from './vendor/ff/ff';
+import { mat4, vec3 } from 'gl-matrix';
+import { ATTRIB, createFixedFunction, LIGHTING, type FixedFunction } from './vendor/ff/ff';
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   CLEAR_COLOR,
   CUBE_INDICES,
   CUBE_VERTICES,
+  ESCALA_SUELO,
   GROUND_COLOR,
-  BARRA_ENCENDIDA,
-  BARRA_APAGADA,
-  TURRET_COLOR,
+  POSICION_SUELO,
   CAÑON_VERTICES,
   CAÑON_INDICES,
   NORMAL_OFFSET_BYTES,
@@ -27,13 +26,13 @@ import { generarEsfera } from './esfera';
 import { Proyectil } from './proyectil';
 // Importa las funciones de detección de colisiones contra suelo y esferas
 import { colisionanEsferas, colisionaConSuelo } from './colision';
-import { vec3 } from 'gl-matrix';
+// Importa el grafo de escena y la jerarquía del tanque
+import { NodoEscena, type GeometriaNodo } from './grafoEscena';
+import { Tanque } from './tanque';
 
 // Importa el controlador de tiempo para gestionar el ciclo del juego
 import { Tiempo } from './tiempo';
 
-type FF = ReturnType<typeof createFixedFunction>;
- 
 const MAX_DT = 0.1; // seconds
 
 // Step 1. Get the WebGL2 context.
@@ -86,7 +85,7 @@ function setupState(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement): void
 }
 
 // Step 6. Scene: lighting, one directional light, camera.
-function setupScene(ff: FF): void {
+function setupScene(ff: FixedFunction): void {
   ff.enable(LIGHTING);
   ff.setGlobalAmbient([0.2, 0.2, 0.2, 1]); // the FF default, set explicitly to make it visible
 
@@ -112,7 +111,7 @@ function setupScene(ff: FF): void {
 // ---------------------------------------------------------------------------
 
 // Game state: everything the simulation needs, nothing about WebGL.
-const state = {x: 0, anguloCañon: 45, movimientoX: 0, movimientoAngulo: 0, fuerza: 1};
+const state = { x: 0, anguloCañon: 45, movimientoX: 0, movimientoAngulo: 0, fuerza: 1 };
 
 // Instancia el proyectil principal del juego para controlar su estado y posición
 const proyectil = new Proyectil();
@@ -211,8 +210,57 @@ function processInput(): void {
   }
 }
 
-// Actualiza el estado de al torreta y el proyectil en cada cuadro
-function update(t: Tiempo): void {
+// EscenaJuego agrupa los nodos del grafo de escena necesarios para actualizar y dibujar el juego
+interface EscenaJuego {
+  raizEscena: NodoEscena;
+  tanque: Tanque;
+  nodoProyectil: NodoEscena;
+  nodosObjetivos: NodoEscena[];
+}
+
+// Crea el árbol de escena inicial con el suelo, tanque, objetivos y proyectil
+function crearEscena(
+  geometriaCubo: GeometriaNodo,
+  geometriaCañon: GeometriaNodo,
+  geometriaProyectil: GeometriaNodo,
+  geometriaObjetivo: GeometriaNodo,
+): EscenaJuego {
+  const raizEscena = new NodoEscena('raizEscena');
+
+  const nodoSuelo = new NodoEscena('suelo', geometriaCubo);
+  nodoSuelo.establecerColor(GROUND_COLOR);
+  nodoSuelo.establecerPosicion(...POSICION_SUELO);
+  nodoSuelo.establecerEscala(...ESCALA_SUELO);
+  raizEscena.agregarHijo(nodoSuelo);
+
+  const tanque = new Tanque(geometriaCubo, geometriaCañon);
+  raizEscena.agregarHijo(tanque.nodoBase);
+
+  const nodosObjetivos: NodoEscena[] = [];
+  for (let i = 0; i < objetivos.length; i++) {
+    const objetivo = objetivos[i];
+    const nodoObjetivo = new NodoEscena(`objetivo${i + 1}`, geometriaObjetivo);
+    nodoObjetivo.establecerColor(COLOR_OBJETIVO);
+    nodoObjetivo.establecerPosicion(objetivo.posicion[0], objetivo.posicion[1], objetivo.posicion[2]);
+    nodoObjetivo.visible = objetivo.activo;
+    nodosObjetivos.push(nodoObjetivo);
+    raizEscena.agregarHijo(nodoObjetivo);
+  }
+
+  const nodoProyectil = new NodoEscena('proyectil', geometriaProyectil);
+  nodoProyectil.establecerColor(COLOR_PROYECTIL);
+  nodoProyectil.establecerPosicion(
+    proyectil.posicion[0],
+    proyectil.posicion[1],
+    proyectil.posicion[2],
+  );
+  raizEscena.agregarHijo(nodoProyectil);
+
+  return { raizEscena, tanque, nodoProyectil, nodosObjetivos };
+}
+
+// Actualiza la física de la escena y recalcula las matrices del grafo en CPU
+function update(t: Tiempo, escena: EscenaJuego): void {
   // Extrae el delta de tiempo en segundos para los cálculos cinemáticos
   const dt = t.delta;
 
@@ -230,7 +278,7 @@ function update(t: Tiempo): void {
   if (state.anguloCañon < 5) state.anguloCañon = 5;
   if (state.anguloCañon > 90) state.anguloCañon = 90;
 
-  // Sincroniza la posición del proyectil con al punta del cańón en reposo
+  // Sincroniza la posición del proyectil con la punta del cañón en reposo
   proyectil.actualizarEnReposo(state.x, state.anguloCañon);
 
   // Actualiza la trayectoria parabólica del proyectil si se encuentra en vuelo
@@ -238,7 +286,7 @@ function update(t: Tiempo): void {
 
   // Evalúa colisiones únicamente cuando el proyectil está volando en la escena
   if (proyectil.estado === 'en_vuelo') {
-    // Recarga el proyectil en la punta del cańón si golpea el suelo
+    // Recarga el proyectil en la punta del cañón si golpea el suelo
     if (colisionaConSuelo(proyectil.posicion)) {
       proyectil.reiniciar(state.x, state.anguloCañon);
     } else {
@@ -253,7 +301,7 @@ function update(t: Tiempo): void {
             RADIO_OBJETIVO
           )
         ) {
-          // Oculta el objetivo alcanza y recarga el proyectil
+          // Oculta el objetivo alcanzado y recarga el proyectil
           objetivo.activo = false;
           proyectil.reiniciar(state.x, state.anguloCañon);
           break;
@@ -261,165 +309,26 @@ function update(t: Tiempo): void {
       }
     }
   }
+
+  // Sincroniza el tanque, el proyectil y los objetivos y recalcula sus matrices en CPU
+  escena.tanque.anguloCañon = (state.anguloCañon * Math.PI) / 180;
+  escena.tanque.establecerPosicion(state.x, 0);
+  escena.tanque.establecerFuerza(state.fuerza);
+  escena.nodoProyectil.establecerPosicion(
+    proyectil.posicion[0],
+    proyectil.posicion[1],
+    proyectil.posicion[2],
+  );
+  for (let i = 0; i < objetivos.length; i++) {
+    escena.nodosObjetivos[i].visible = objetivos[i].activo;
+  }
+  escena.raizEscena.actualizarMatricesMundo();
 }
 
-// Usamos estas matrices para colocar las figuras
-const model = mat4.create();
-const normalMatrix = mat3.create();
-
-function render(
-  gl: WebGL2RenderingContext, 
-  ff: FF, 
-  vao: WebGLVertexArrayObject, 
-  vaoCañon: WebGLVertexArrayObject,
-  vaoProyectil: WebGLVertexArrayObject,
-  numIndicesProyectil: number,
-  vaoObjetivo: WebGLVertexArrayObject,
-  numIndicesObjetivo: number
-): void {
-  
+// Limpia los buffers y dibuja todo el grafo de escena
+function render(gl: WebGL2RenderingContext, ff: FixedFunction, raizEscena: NodoEscena): void {
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.bindVertexArray(vao);
-
-  // Le ponemos el color al tanque
-  ff.setMaterial({
-    ambient: TURRET_COLOR,
-    diffuse: TURRET_COLOR
-  });
-
-  // Hacemos la base del tanque con el cubo
-  const altoBase = 0.65;
-
-  mat4.identity(model);
-  mat4.translate(model, model, [state.x, altoBase / 2, 0]);
-  mat4.scale(model, model, [1.6, altoBase, 1.2]);
-
-  mat3.normalFromMat4(normalMatrix, model);
-  ff.setModelMatrix(model);
-  ff.setNormalMatrix(normalMatrix);
-
-  ff.drawElements(gl.TRIANGLES, CUBE_INDICES.length, gl.UNSIGNED_SHORT, 0);
-
-  // Hacemos la parte de arriba con otro cubo
-  const altoArriba = 0.45;
-
-  mat4.identity(model);
-  mat4.translate(model, model, [state.x, altoBase + altoArriba / 2, 0]);
-  mat4.scale(model, model, [0.9, altoArriba, 0.9]);
-
-  mat3.normalFromMat4(normalMatrix, model);
-  ff.setModelMatrix(model);
-  ff.setNormalMatrix(normalMatrix);
-
-  ff.drawElements(gl.TRIANGLES, CUBE_INDICES.length, gl.UNSIGNED_SHORT, 0);
-
-  // Hacemos el cañon con el cilindro
-  
-  mat4.identity(model);
-  mat4.translate(model, model, [state.x, 0.93, -0.3]);
-  mat4.rotateX(model, model, state.anguloCañon * Math.PI / 180);
-  mat4.translate(model, model, [0, 0, -0.65]);
-  mat4.scale(model, model, [0.3, 0.3, 1.3]);
-
-  mat3.normalFromMat4(normalMatrix, model);
-  ff.setModelMatrix(model);
-  ff.setNormalMatrix(normalMatrix);
-
-  gl.bindVertexArray(vaoCañon);
-  ff.drawElements(gl.TRIANGLES, CAÑON_INDICES.length, gl.UNSIGNED_SHORT, 0);
-  
-  // Hacemos las 3 barras del tanque
-  gl.bindVertexArray(vao);
-
-  let barra = 1;
-  let y = 0.17;
-
-  while (barra <= 3) {
-    let color = BARRA_APAGADA;
-
-    if (barra <= state.fuerza) {
-      color = BARRA_ENCENDIDA;
-    }
-
-    mat4.identity(model);
-    mat4.translate(model, model, [state.x, y, 0.62]);
-    mat4.scale(model, model, [0.65, 0.1, 0.1]);
-
-    mat3.normalFromMat4(normalMatrix, model);
-    ff.setModelMatrix(model);
-    ff.setNormalMatrix(normalMatrix);
-
-    ff.setMaterial({
-      ambient: color,
-      diffuse: color
-    });
-
-    ff.drawElements(gl.TRIANGLES, CUBE_INDICES.length, gl.UNSIGNED_SHORT, 0);
-
-    barra = barra + 1;
-    y = y + 0.16;
-  }
-
-  // Creamos el suelo con el cubo
-  const ancho = 24;
-  const alto = 0.2;
-  const largo = 100;
-
-  mat4.identity(model);
-  mat4.translate(model, model, [0, -0.1, -4]);
-  mat4.scale(model, model, [ancho, alto, largo]);
-
-  // Calculamos las normales y actualizamos las matrices
-  mat3.normalFromMat4(normalMatrix, model);
-  ff.setModelMatrix(model);
-  ff.setNormalMatrix(normalMatrix);
-
-  // Le ponemos el color marron y dibujamos el suelo
-  ff.setMaterial({
-    ambient: GROUND_COLOR,
-    diffuse: GROUND_COLOR
-  });
-
-  gl.bindVertexArray(vao);
-  
-  ff.drawElements(gl.TRIANGLES, CUBE_INDICES.length, gl.UNSIGNED_SHORT, 0);
-
-  // Posiciona la matriz de modelo en las coordenadas actuales del proyectil
-  mat4.identity(model);
-  mat4.translate(model, model, proyectil.posicion);
-
-  // Calcula la matriz normal y actualiza las matrices en el pipeline gráfico
-  mat3.normalFromMat4(normalMatrix, model);
-  ff.setModelMatrix(model);
-  ff.setNormalMatrix(normalMatrix);
-
-  // Asigna el color negro al proyectil y dibuja su malla esférica
-  ff.setMaterial({
-    ambient: COLOR_PROYECTIL,
-    diffuse: COLOR_PROYECTIL,
-  });
-
-  gl.bindVertexArray(vaoProyectil);
-  ff.drawElements(gl.TRIANGLES, numIndicesProyectil, gl.UNSIGNED_SHORT, 0);
-
-  // Asigna el color anaranjado rojizo y dibuja los objetivos activos
-  ff.setMaterial({
-    ambient: COLOR_OBJETIVO,
-    diffuse: COLOR_OBJETIVO,
-  });
-  gl.bindVertexArray(vaoObjetivo);
-
-  for (const objetivo of objetivos) {
-    // Omite el dibujado si el objetivo ya fue impactado por el proyectil
-    if (!objetivo.activo) continue;
-
-    mat4.identity(model);
-    mat4.translate(model, model, objetivo.posicion);
-    mat3.normalFromMat4(normalMatrix, model);
-    ff.setModelMatrix(model);
-    ff.setNormalMatrix(normalMatrix);
-    ff.drawElements(gl.TRIANGLES, numIndicesObjetivo, gl.UNSIGNED_SHORT, 0);
-  }
+  raizEscena.renderizar(gl, ff);
 }
 
 function run(canvas: HTMLCanvasElement): void {
@@ -443,8 +352,21 @@ function run(canvas: HTMLCanvasElement): void {
   const indicesObjetivo = createIndexBuffer(gl, mallaObjetivo.indices);
   const vaoObjetivo = createVAO(gl, verticesObjetivo, indicesObjetivo);
 
-  // Posiciona el proyectil en la punta del cańón antes del primer cuadro
+  // Posiciona el proyectil en la punta del cañón antes del primer cuadro
   proyectil.actualizarEnReposo(state.x, state.anguloCañon);
+
+  // Construye los descriptores de geometría y arma el grafo de escena.
+  const geometriaCubo: GeometriaNodo = { vao, numIndices: CUBE_INDICES.length };
+  const geometriaCañon: GeometriaNodo = { vao: vaoCañon, numIndices: CAÑON_INDICES.length };
+  const geometriaProyectil: GeometriaNodo = {
+    vao: vaoProyectil,
+    numIndices: mallaProyectil.indices.length,
+  };
+  const geometriaObjetivo: GeometriaNodo = {
+    vao: vaoObjetivo,
+    numIndices: mallaObjetivo.indices.length,
+  };
+  const escena = crearEscena(geometriaCubo, geometriaCañon, geometriaProyectil, geometriaObjetivo);
 
   setupState(gl, canvas);
   setupScene(ff);
@@ -460,10 +382,10 @@ function run(canvas: HTMLCanvasElement): void {
     } else {
       tiempo.actualizar(now, MAX_DT);
     }
-    
+
     processInput();
-    update(tiempo);
-    render(gl, ff, vao, vaoCañon, vaoProyectil, mallaProyectil.indices.length, vaoObjetivo, mallaObjetivo.indices.length);
+    update(tiempo, escena);
+    render(gl, ff, escena.raizEscena);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
