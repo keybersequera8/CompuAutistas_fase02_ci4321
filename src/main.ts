@@ -3,7 +3,6 @@ import './style.css';
 import { mat4, vec3 } from 'gl-matrix';
 import { ATTRIB, createFixedFunction, LIGHTING, type FixedFunction } from './vendor/ff/ff';
 import {
-  ANGULO_CAÑON_INICIAL_GRADOS,
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   CLEAR_COLOR,
@@ -214,7 +213,8 @@ function processInput(escena: EscenaJuego): void {
   if (rPresionada) {
     state.fuerza = 1;
     escena.tanque.reiniciar();
-    proyectil.reiniciar(escena.tanque.x, escena.tanque.obtenerAnguloCañonGrados());
+    escena.raizEscena.actualizarMatricesMundo();
+    proyectil.reiniciar(escena.tanque.nodoPuntaCañon.matrizMundo);
     // Reactiva todos los objetivos para reiniciar la partida
     for (const objetivo of objetivos) {
       objetivo.activo = true;
@@ -224,8 +224,9 @@ function processInput(escena: EscenaJuego): void {
 
   // Acciona el disparo del proyectil si se presionó Espacio y está disponible
   if (espacioPresionado) {
-    if (proyectil.estado == 'disponible') {
-      proyectil.disparar(escena.tanque.obtenerAnguloCañonGrados(), state.fuerza);
+    if (proyectil.estado === 'disponible') {
+      escena.raizEscena.actualizarMatricesMundo();
+      proyectil.disparar(escena.tanque.nodoPuntaCañon.matrizMundo, state.fuerza);
     }
     espacioPresionado = false;
   }
@@ -290,10 +291,12 @@ function update(t: Tiempo, escena: EscenaJuego): void {
   escena.tanque.actualizarCañon(entradaUsuario, dt);
   escena.tanque.establecerFuerza(state.fuerza);
 
-  const anguloCañonGrados = escena.tanque.obtenerAnguloCañonGrados();
+  // Actualiza matrices del grafo en CPU antes de consultar la punta del cañón
+  escena.raizEscena.actualizarMatricesMundo();
+  const matrizPunta = escena.tanque.nodoPuntaCañon.matrizMundo;
 
   // Sincroniza la posición del proyectil con la punta del cañón en reposo
-  proyectil.actualizarEnReposo(escena.tanque.x, anguloCañonGrados);
+  proyectil.actualizarEnReposo(matrizPunta);
 
   // Actualiza la trayectoria parabólica del proyectil si se encuentra en vuelo
   proyectil.actualizar(t);
@@ -302,7 +305,7 @@ function update(t: Tiempo, escena: EscenaJuego): void {
   if (proyectil.estado === 'en_vuelo') {
     // Recarga el proyectil en la punta del cañón si golpea el suelo
     if (colisionaConSuelo(proyectil.posicion)) {
-      proyectil.reiniciar(escena.tanque.x, anguloCañonGrados);
+      proyectil.reiniciar(matrizPunta);
     } else {
       // Verifica si el proyectil alcanza alguno de los tres objetivos activos
       for (const objetivo of objetivos) {
@@ -317,23 +320,23 @@ function update(t: Tiempo, escena: EscenaJuego): void {
         ) {
           // Oculta el objetivo alcanzado y recarga el proyectil
           objetivo.activo = false;
-          proyectil.reiniciar(escena.tanque.x, anguloCañonGrados);
+          proyectil.reiniciar(matrizPunta);
           break;
         }
       }
     }
   }
 
-  // Sincroniza proyectil y objetivos y recalcula matrices del grafo en CPU
+  // Sincroniza el nodo del proyectil en este cuadro para evitar desfase visual
   escena.nodoProyectil.establecerPosicion(
     proyectil.posicion[0],
     proyectil.posicion[1],
     proyectil.posicion[2],
   );
+  escena.nodoProyectil.actualizarMatricesMundo();
   for (let i = 0; i < objetivos.length; i++) {
     escena.nodosObjetivos[i].visible = objetivos[i].activo;
   }
-  escena.raizEscena.actualizarMatricesMundo();
 }
 
 // Limpia los buffers y dibuja todo el grafo de escena
@@ -363,9 +366,6 @@ function run(canvas: HTMLCanvasElement): void {
   const indicesObjetivo = createIndexBuffer(gl, mallaObjetivo.indices);
   const vaoObjetivo = createVAO(gl, verticesObjetivo, indicesObjetivo);
 
-  // Posiciona el proyectil en la punta del cañón antes del primer cuadro
-  proyectil.actualizarEnReposo(0, ANGULO_CAÑON_INICIAL_GRADOS);
-
   // Construye los descriptores de geometría y arma el grafo de escena.
   const geometriaCubo: GeometriaNodo = { vao, numIndices: CUBE_INDICES.length };
   const geometriaCañon: GeometriaNodo = { vao: vaoCañon, numIndices: CAÑON_INDICES.length };
@@ -378,6 +378,16 @@ function run(canvas: HTMLCanvasElement): void {
     numIndices: mallaObjetivo.indices.length,
   };
   const escena = crearEscena(geometriaCubo, geometriaCañon, geometriaProyectil, geometriaObjetivo);
+
+  // Inicializa las matrices del grafo y ubica el proyectil en la punta del cañón
+  escena.raizEscena.actualizarMatricesMundo();
+  proyectil.actualizarEnReposo(escena.tanque.nodoPuntaCañon.matrizMundo);
+  escena.nodoProyectil.establecerPosicion(
+    proyectil.posicion[0],
+    proyectil.posicion[1],
+    proyectil.posicion[2],
+  );
+  escena.nodoProyectil.actualizarMatricesMundo();
 
   setupState(gl, canvas);
   setupScene(ff);

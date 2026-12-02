@@ -1,11 +1,11 @@
 // src/proyectil.ts: define la clase Proyectil y su posicionamiento en el punto de montaje
 // Usado por el ciclo principal en main.ts para gestionar y renderizar la bala
 
-import { mat4, vec3 } from 'gl-matrix';
+import { vec3, type ReadonlyMat4 } from 'gl-matrix';
 // Importa las constantes físicas de gravedad y rapidez según nivel de fuerza
 import { GRAVEDAD, RAPIDEZ_FUERZA } from './constants';
 // Importa la clase Tiempo para consultar el delta del ciclo de juego
-import { Tiempo } from './tiempo'; 
+import { Tiempo } from './tiempo';
 
 // Representa los estados posibles del proyectil durante la partida
 export type EstadoProyectil = 'disponible' | 'en_vuelo';
@@ -26,7 +26,7 @@ export class Proyectil {
     posicionInicial: [number, number, number] = [0, 0, 0];
 
     // Almacena la magnitud escalar de la velocidad al momento del disparo
-    public  rapidez: number = 0;
+    public rapidez: number = 0;
     // Almacena el vector unitario de dirección del disparo en 3D
     public direccion: vec3 = vec3.fromValues(0, 0, 0);
     // Registra la velocidad vertical actual afectada por la aceleración de la gravedad
@@ -38,31 +38,22 @@ export class Proyectil {
         this.estado = 'disponible';
     }
 
-    // Actualiza la posición del proyectil anclándola a la punta del cańón si está disponible
-    public actualizarEnReposo(xTorreta: number, anguloGrados: number): void {
+    // Actualiza la posición del proyectil usando la matriz de mundo de la punta del cañón
+    public actualizarEnReposo(matrizPuntaCañon: ReadonlyMat4): void {
         // Evita recalcular el anclaje si la bala ya fue disparada
         if (this.estado !== 'disponible') return;
 
-        // Crea una matriz de transformación para representar el punto de montaje jerárquico
-        const matrizMontaje = mat4.create();
-
-        // Traslada el pivote de rotación del cańon en la torreta
-        mat4.translate(matrizMontaje, matrizMontaje, [xTorreta, 0.93, -0.3]);
-
-        // Rota el sistema de coordenadas según el ángulo de elevación del tubo
-        mat4.rotateX(matrizMontaje, matrizMontaje, (anguloGrados * Math.PI) / 180);
-
-        // Desplaza hasta el extremo final del tubo donde reposa la bala
-        mat4.translate(matrizMontaje, matrizMontaje, [0, 0, -1.3]);
-
-        // Extrae la posición resultante y la guarda en el proyectil
-        vec3.transformMat4(this.posicion, [0, 0, 0], matrizMontaje);
+        // Extrae la posición mundial de la boca del cañón
+        vec3.transformMat4(this.posicion, [0, 0, 0], matrizPuntaCañon);
     }
 
-    // Inicia el disparo calculando la velocidad y dirección según ángulo y fuerza
-    disparar(anguloGrados: number, nivelFuerza: number): void {
+    // Calcula posición y dirección inicial desde la matriz de mundo de la punta del cañón
+    disparar(matrizPuntaCañon: ReadonlyMat4, nivelFuerza: number): void {
         // Ignora la orden si ya existe un proyectil en el aire
         if (this.estado !== 'disponible') return;
+
+        // Ubica la salida en la punta del cañón antes de pasar a vuelo
+        vec3.transformMat4(this.posicion, [0, 0, 0], matrizPuntaCañon);
 
         // Marca el proyectil como no disponible durante su trayectoria en vuelo
         this.estado = 'en_vuelo';
@@ -74,18 +65,21 @@ export class Proyectil {
             this.posicion[2],
         ];
 
-        // Convierte el ángulo de elevación del cańón de grados a radianes
-        const rad = (anguloGrados * Math.PI) / 180;
-        
         // Obtiene y guarda la rapidez escalar según el nivel de fuerza elegido
         this.rapidez = RAPIDEZ_FUERZA[nivelFuerza - 1];
 
-        // Define el vector unitario de dirección según la inclinación del tubo
-        vec3.set(this.direccion, 0, Math.sin(rad), -Math.cos(rad));
+        // Extrae el eje frontal -Z de la matriz para obtener la dirección unitaria
+        vec3.set(
+            this.direccion,
+            -matrizPuntaCañon[8],
+            -matrizPuntaCañon[9],
+            -matrizPuntaCañon[10]
+        );
+        vec3.normalize(this.direccion, this.direccion);
 
         // Calcula y guarda las componentes del vector velocidad inicial en 3D
         this.velocidadInicial = [
-            0,
+            this.direccion[0] * this.rapidez,
             this.direccion[1] * this.rapidez,
             this.direccion[2] * this.rapidez,
         ];
@@ -94,8 +88,8 @@ export class Proyectil {
         this.velocidadY = this.velocidadInicial[1];
     }
 
-    // Reinicia el proyectil a su estado disponible y actualiza su posición de reposo
-    public reiniciar(xTorreta: number, anguloGrados: number): void {
+    // Restablece el proyectil como disponible y lo ubica en la punta del cañón
+    public reiniciar(matrizPuntaCañon: ReadonlyMat4): void {
         // Restablece el estado para permitir un nuevo disparo
         this.estado = 'disponible';
         // Reinicia la rapidez escalar a cero
@@ -107,7 +101,7 @@ export class Proyectil {
         // Limpia el vector unitario de dirección del disparo
         vec3.set(this.direccion, 0, 0, 0);
         // Posiciona nuevamente la esfera en la punta del tubo
-        this.actualizarEnReposo(xTorreta, anguloGrados);
+        this.actualizarEnReposo(matrizPuntaCañon);
     }
 
     // Calcula y actualiza la posición parabólica del proyectil usando el tiempo delta
