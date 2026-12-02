@@ -49,6 +49,14 @@ const ANGULO_CAÑON_MIN_RAD: number = gradosARadianes(ANGULO_CAÑON_MIN_GRADOS);
 const ANGULO_CAÑON_MAX_RAD: number = gradosARadianes(ANGULO_CAÑON_MAX_GRADOS);
 const VELOCIDAD_ELEVACION_CAÑON_RAD: number = gradosARadianes(VELOCIDAD_ELEVACION_CAÑON_GRADOS);
 
+// EntradaMovimientoBase describe las direcciones activas para mover y girar la base del tanque.
+export interface EntradaMovimientoBase {
+  adelante: boolean;
+  atras: boolean;
+  izquierda: boolean;
+  derecha: boolean;
+}
+
 // Tanque administra el subárbol jerárquico del jugador, sus transformaciones locales y sus barras de fuerza
 export class Tanque {
   nodoBase: NodoEscena;
@@ -128,6 +136,33 @@ export class Tanque {
     this.nodoBase.establecerRotacion(0, this.anguloBase, 0);
     this.nodoTorreta.establecerRotacion(0, this.anguloTorreta, 0);
     this.nodoPivoteCañon.establecerRotacion(this.anguloCañon, 0, 0);
+  }
+
+  // Actualiza posición y rotación de la base usando entrada WASD y límites del suelo.
+  actualizarMovimiento(entrada: EntradaMovimientoBase, dt: number): void {
+    let giro = 0;
+    if (entrada.izquierda) giro += 1;
+    if (entrada.derecha) giro -= 1;
+
+    if (giro !== 0) {
+      this.anguloBase += giro * VELOCIDAD_GIRO_TANQUE_RAD * dt;
+    }
+
+    let avance = 0;
+    if (entrada.adelante) avance += 1;
+    if (entrada.atras) avance -= 1;
+
+    if (avance !== 0) {
+      const distancia = avance * VELOCIDAD_DESPLAZAMIENTO_TANQUE * dt;
+      const frenteX = -Math.sin(this.anguloBase);
+      const frenteZ = -Math.cos(this.anguloBase);
+      this.x = limitar(this.x + frenteX * distancia, LIMITE_SUELO_X_MIN, LIMITE_SUELO_X_MAX);
+      this.z = limitar(this.z + frenteZ * distancia, LIMITE_SUELO_Z_MIN, LIMITE_SUELO_Z_MAX);
+    }
+
+    this.nodoBase.posicion[0] = this.x;
+    this.nodoBase.posicion[2] = this.z;
+    this.nodoBase.rotacion[1] = this.anguloBase;
   }
 
   // Establece la posición del tanque en el suelo dentro de los límites seguros

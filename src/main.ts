@@ -111,7 +111,7 @@ function setupScene(ff: FixedFunction): void {
 // ---------------------------------------------------------------------------
 
 // Game state: everything the simulation needs, nothing about WebGL.
-const state = { x: 0, anguloCañon: 45, movimientoX: 0, movimientoAngulo: 0, fuerza: 1 };
+const state = { anguloCañon: 45, movimientoAngulo: 0, fuerza: 1 };
 
 // Instancia el proyectil principal del juego para controlar su estado y posición
 const proyectil = new Proyectil();
@@ -131,11 +131,24 @@ const objetivos: Objetivo[] = [
   { posicion: vec3.fromValues(8, 5.0, -14.0), activo: true },
 ];
 
+// EntradaUsuario almacena el estado activo de las teclas WASD para controlar la base
+interface EntradaUsuario {
+  adelante: boolean;
+  atras: boolean;
+  izquierda: boolean;
+  derecha: boolean;
+}
+
+const entradaUsuario: EntradaUsuario = {
+  adelante: false,
+  atras: false,
+  izquierda: false,
+  derecha: false,
+};
+
 // Input: the keydown listener only records presses. processInput handles them later, once per frame.
 
-// Guardamos las flechas
-let izq = false;
-let der = false;
+// Guardamos las flechas verticales para elevar o bajar el cañón
 let subir = false;
 let bajar = false;
 // Guardamos la tecla R
@@ -143,11 +156,17 @@ let rPresionada = false;
 // Registra si el jugador presionó Espacio para disparar
 let espacioPresionado = false;
 
+// Actualiza el estado de las teclas WASD en la entrada del usuario
+function cambiarTeclaMovimiento(e: KeyboardEvent, activo: boolean): void {
+  if (e.code === 'KeyW') entradaUsuario.adelante = activo;
+  else if (e.code === 'KeyS') entradaUsuario.atras = activo;
+  else if (e.code === 'KeyA') entradaUsuario.izquierda = activo;
+  else if (e.code === 'KeyD') entradaUsuario.derecha = activo;
+}
+
 // Vemos que flecha se esta usando
 function cambiarFlecha(e: KeyboardEvent, valor: boolean): void {
-  if (e.code === 'ArrowLeft') izq = valor;
-  else if (e.code === 'ArrowRight') der = valor;
-  else if (e.code === 'ArrowUp') subir = valor;
+  if (e.code === 'ArrowUp') subir = valor;
   else if (e.code === 'ArrowDown') bajar = valor;
   else return;
 
@@ -156,6 +175,7 @@ function cambiarFlecha(e: KeyboardEvent, valor: boolean): void {
 
 function setupInput(): void {
   window.addEventListener('keydown', (e) => {
+    cambiarTeclaMovimiento(e, true);
     cambiarFlecha(e, true);
     // Vemos si se presiono R
     if (e.code === 'KeyR' && !e.repeat) {
@@ -175,25 +195,22 @@ function setupInput(): void {
   });
 
   window.addEventListener('keyup', (e) => {
+    cambiarTeclaMovimiento(e, false);
     cambiarFlecha(e, false);
   });
 }
 
-// Vemos hacia donde se quiere mover el tanque
-function processInput(): void {
-  state.movimientoX = 0;
+// Actualiza el ángulo del cañón según las flechas y procesa R y Espacio
+function processInput(escena: EscenaJuego): void {
   state.movimientoAngulo = 0;
-
-  if (izq) state.movimientoX = -1;
-  if (der) state.movimientoX = 1;
 
   if (subir) state.movimientoAngulo = 1;
   if (bajar) state.movimientoAngulo = -1;
   // Reiniciamos el tanque y devuelve el proyectil al tubo con R
   if (rPresionada) {
-    state.x = 0;
     state.anguloCañon = 45;
-    proyectil.reiniciar(state.x, state.anguloCañon);
+    escena.tanque.reiniciar();
+    proyectil.reiniciar(escena.tanque.x, state.anguloCañon);
     // Reactiva todos los objetivos para reiniciar la partida
     for (const objetivo of objetivos) {
       objetivo.activo = true;
@@ -259,17 +276,12 @@ function crearEscena(
   return { raizEscena, tanque, nodoProyectil, nodosObjetivos };
 }
 
-// Actualiza la física de la escena y recalcula las matrices del grafo en CPU
+// Actualiza el movimiento del tanque, la elevación del cañón y el grafo en CPU
 function update(t: Tiempo, escena: EscenaJuego): void {
   // Extrae el delta de tiempo en segundos para los cálculos cinemáticos
   const dt = t.delta;
 
-  // Movemos el tanque
-  if (state.movimientoX < 0) state.x -= 5 * dt;
-  if (state.movimientoX > 0) state.x += 5 * dt;
-
-  if (state.x < -10) state.x = -10;
-  if (state.x > 10) state.x = 10;
+  escena.tanque.actualizarMovimiento(entradaUsuario, dt);
 
   // Movemos el cañon
   if (state.movimientoAngulo > 0) state.anguloCañon += 40 * dt;
@@ -279,7 +291,7 @@ function update(t: Tiempo, escena: EscenaJuego): void {
   if (state.anguloCañon > 90) state.anguloCañon = 90;
 
   // Sincroniza la posición del proyectil con la punta del cañón en reposo
-  proyectil.actualizarEnReposo(state.x, state.anguloCañon);
+  proyectil.actualizarEnReposo(escena.tanque.x, state.anguloCañon);
 
   // Actualiza la trayectoria parabólica del proyectil si se encuentra en vuelo
   proyectil.actualizar(t);
@@ -288,7 +300,7 @@ function update(t: Tiempo, escena: EscenaJuego): void {
   if (proyectil.estado === 'en_vuelo') {
     // Recarga el proyectil en la punta del cañón si golpea el suelo
     if (colisionaConSuelo(proyectil.posicion)) {
-      proyectil.reiniciar(state.x, state.anguloCañon);
+      proyectil.reiniciar(escena.tanque.x, state.anguloCañon);
     } else {
       // Verifica si el proyectil alcanza alguno de los tres objetivos activos
       for (const objetivo of objetivos) {
@@ -303,16 +315,16 @@ function update(t: Tiempo, escena: EscenaJuego): void {
         ) {
           // Oculta el objetivo alcanzado y recarga el proyectil
           objetivo.activo = false;
-          proyectil.reiniciar(state.x, state.anguloCañon);
+          proyectil.reiniciar(escena.tanque.x, state.anguloCañon);
           break;
         }
       }
     }
   }
 
-  // Sincroniza el tanque, el proyectil y los objetivos y recalcula sus matrices en CPU
+  // Sincroniza elevación, fuerza, proyectil y objetivos y recalcula matrices en CPU
   escena.tanque.anguloCañon = (state.anguloCañon * Math.PI) / 180;
-  escena.tanque.establecerPosicion(state.x, 0);
+  escena.tanque.nodoPivoteCañon.rotacion[0] = escena.tanque.anguloCañon;
   escena.tanque.establecerFuerza(state.fuerza);
   escena.nodoProyectil.establecerPosicion(
     proyectil.posicion[0],
@@ -353,7 +365,7 @@ function run(canvas: HTMLCanvasElement): void {
   const vaoObjetivo = createVAO(gl, verticesObjetivo, indicesObjetivo);
 
   // Posiciona el proyectil en la punta del cañón antes del primer cuadro
-  proyectil.actualizarEnReposo(state.x, state.anguloCañon);
+  proyectil.actualizarEnReposo(0, state.anguloCañon);
 
   // Construye los descriptores de geometría y arma el grafo de escena.
   const geometriaCubo: GeometriaNodo = { vao, numIndices: CUBE_INDICES.length };
@@ -383,7 +395,7 @@ function run(canvas: HTMLCanvasElement): void {
       tiempo.actualizar(now, MAX_DT);
     }
 
-    processInput();
+    processInput(escena);
     update(tiempo, escena);
     render(gl, ff, escena.raizEscena);
     requestAnimationFrame(frame);
