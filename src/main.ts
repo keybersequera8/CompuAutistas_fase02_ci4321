@@ -30,7 +30,7 @@ import { colisionanEsferas, colisionaConSuelo } from './colision';
 import { NodoEscena, type GeometriaNodo } from './grafoEscena';
 import { Tanque } from './tanque';
 // Importa el controlador de cámaras de la escena
-import { ControladorCamara } from './camara';
+import { ControladorCamara, TipoCamara } from './camara';
 
 // Importa el controlador de tiempo para gestionar el ciclo del juego
 import { Tiempo } from './tiempo';
@@ -218,6 +218,12 @@ function setupInput(): void {
   });
 }
 
+// Oculta el proyectil en reposo en primera persona para no bloquear la cámara
+function actualizarVisibilidadProyectil(escena: EscenaJuego): void {
+  const enPrimeraPersona = camara.obtenerEstadoHUD().tipo === TipoCamara.PrimeraPersona;
+  escena.nodoProyectil.visible = !(enPrimeraPersona && proyectil.estado === 'disponible');
+}
+
 // Procesa reinicio con R, cambio de cámara con C y disparo con Espacio
 function processInput(escena: EscenaJuego): void {
   // Reiniciamos el tanque y devuelve el proyectil al tubo con R
@@ -249,6 +255,9 @@ function processInput(escena: EscenaJuego): void {
     }
     espacioPresionado = false;
   }
+
+  // Mantiene coherente la visibilidad del proyectil tras reinicio, disparo o cambio de cámara
+  actualizarVisibilidadProyectil(escena);
 }
 
 // EscenaJuego agrupa los nodos del grafo de escena necesarios para actualizar y dibujar el juego
@@ -355,6 +364,8 @@ function update(t: Tiempo, escena: EscenaJuego): void {
     proyectil.posicion[2],
   );
   escena.nodoProyectil.actualizarMatricesMundo();
+  // Actualiza la visibilidad según la cámara activa y el estado del proyectil
+  actualizarVisibilidadProyectil(escena);
   for (let i = 0; i < objetivos.length; i++) {
     escena.nodosObjetivos[i].visible = objetivos[i].activo;
   }
@@ -412,6 +423,8 @@ function run(canvas: HTMLCanvasElement): void {
     proyectil.posicion[2],
   );
   escena.nodoProyectil.actualizarMatricesMundo();
+  // Sincroniza la visibilidad inicial del proyectil según la cámara activa
+  actualizarVisibilidadProyectil(escena);
 
   setupState(gl, canvas);
   setupScene(ff);

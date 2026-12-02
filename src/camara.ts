@@ -3,6 +3,7 @@
 import { mat4, vec3 } from 'gl-matrix';
 import {
   ALTURA_CAMARA_CENITAL,
+  DISTANCIA_MIRA_PRIMERA_PERSONA,
   OFFSET_MIRA_TERCERA_PERSONA,
   OFFSET_OJO_TERCERA_PERSONA,
   VECTOR_UP_CAMARA_CENITAL,
@@ -32,6 +33,8 @@ export class ControladorCamara {
   private matrizVista: mat4;
   private ojoMundo: vec3;
   private miraMundo: vec3;
+  private direccionMundo: vec3;
+  private arribaMundo: vec3;
 
   // Inicializa el controlador en tercera persona con una matriz de vista identidad
   constructor() {
@@ -39,6 +42,8 @@ export class ControladorCamara {
     this.matrizVista = mat4.create();
     this.ojoMundo = vec3.create();
     this.miraMundo = vec3.create();
+    this.direccionMundo = vec3.create();
+    this.arribaMundo = vec3.create();
   }
 
   // Cambia cíclicamente la cámara activa entre tercera persona, cenital y primera persona
@@ -96,8 +101,7 @@ export class ControladorCamara {
         this.actualizarCenital(tanque);
         break;
       case TipoCamara.PrimeraPersona:
-        // Respaldo temporal en tercera persona mientras se implementa primera persona
-        this.actualizarTerceraPersona(tanque);
+        this.actualizarPrimeraPersona(tanque);
         break;
     }
   }
@@ -121,5 +125,27 @@ export class ControladorCamara {
     vec3.set(this.miraMundo, x, y, z);
     // Usa vector up fijo para evitar colinealidad y NaN al mirar hacia abajo
     mat4.lookAt(this.matrizVista, this.ojoMundo, this.miraMundo, VECTOR_UP_CAMARA_CENITAL);
+  }
+
+  // Calcula la matriz de vista en primera persona desde la punta del cañón
+  private actualizarPrimeraPersona(tanque: Tanque): void {
+    const matrizPunta = tanque.nodoPuntaCañon.matrizMundo;
+
+    vec3.set(this.ojoMundo, matrizPunta[12], matrizPunta[13], matrizPunta[14]);
+    vec3.set(this.direccionMundo, -matrizPunta[8], -matrizPunta[9], -matrizPunta[10]);
+    vec3.normalize(this.direccionMundo, this.direccionMundo);
+
+    vec3.scaleAndAdd(
+      this.miraMundo,
+      this.ojoMundo,
+      this.direccionMundo,
+      DISTANCIA_MIRA_PRIMERA_PERSONA,
+    );
+
+    // Usa el eje +Y heredado para evitar colinealidad incluso al apuntar a 90°
+    vec3.set(this.arribaMundo, matrizPunta[4], matrizPunta[5], matrizPunta[6]);
+    vec3.normalize(this.arribaMundo, this.arribaMundo);
+
+    mat4.lookAt(this.matrizVista, this.ojoMundo, this.miraMundo, this.arribaMundo);
   }
 }
