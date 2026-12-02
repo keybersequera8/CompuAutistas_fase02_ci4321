@@ -10,6 +10,9 @@ import { Tiempo } from './tiempo';
 // Representa los estados posibles del proyectil durante la partida
 export type EstadoProyectil = 'disponible' | 'en_vuelo';
 
+// Umbral mínimo de longitud para normalizar la dirección sin dividir por cero
+const UMBRAL_LONGITUD = 1e-6;
+
 // La clase Proyectil gestiona el estado, poisición y el anclaje de la esfera a la punta
 // del cańon antes del lanzamiento
 
@@ -52,8 +55,10 @@ export class Proyectil {
         // Ignora la orden si ya existe un proyectil en el aire
         if (this.estado !== 'disponible') return;
 
-        // Ubica la salida en la punta del cañón antes de pasar a vuelo
-        vec3.transformMat4(this.posicion, [0, 0, 0], matrizPuntaCañon);
+        // Crea una copia independiente de la posición de salida desde la punta
+        const posicionSalida = vec3.create();
+        vec3.transformMat4(posicionSalida, [0, 0, 0], matrizPuntaCañon);
+        this.posicion = posicionSalida;
 
         // Marca el proyectil como no disponible durante su trayectoria en vuelo
         this.estado = 'en_vuelo';
@@ -65,17 +70,24 @@ export class Proyectil {
             this.posicion[2],
         ];
 
-        // Obtiene y guarda la rapidez escalar según el nivel de fuerza elegido
-        this.rapidez = RAPIDEZ_FUERZA[nivelFuerza - 1];
+        // Acota el nivel de fuerza al rango válido para evitar valores indefinidos
+        const nivelValido = Number.isFinite(nivelFuerza) ? Math.floor(nivelFuerza) : 1;
+        const nivelAcotado = Math.min(Math.max(nivelValido, 1), RAPIDEZ_FUERZA.length);
+        this.rapidez = RAPIDEZ_FUERZA[nivelAcotado - 1];
 
-        // Extrae el eje frontal -Z de la matriz para obtener la dirección unitaria
-        vec3.set(
-            this.direccion,
+        // Extrae el eje frontal -Z y normaliza solo si supera el umbral seguro
+        const direccionSalida = vec3.fromValues(
             -matrizPuntaCañon[8],
             -matrizPuntaCañon[9],
             -matrizPuntaCañon[10]
         );
-        vec3.normalize(this.direccion, this.direccion);
+        if (vec3.length(direccionSalida) > UMBRAL_LONGITUD) {
+            vec3.normalize(direccionSalida, direccionSalida);
+        } else {
+            // Usa dirección segura hacia -Z cuando el vector extraído es nulo
+            vec3.set(direccionSalida, 0, 0, -1);
+        }
+        this.direccion = direccionSalida;
 
         // Calcula y guarda las componentes del vector velocidad inicial en 3D
         this.velocidadInicial = [
