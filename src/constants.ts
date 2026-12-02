@@ -1,5 +1,5 @@
 // src/ constants.ts: constates de geometría, colores y físicas del juego
-// Usado por el ciclo principal y generadores para crear las primitivas 3D de la escena.
+// Usado por el ciclo principal y generadores para crear las primitivas 3D de la escena
 
 // Color del cielo 
 export const CLEAR_COLOR: readonly [number, number, number, number] = [0.53, 0.81, 0.92, 1];
@@ -26,50 +26,50 @@ export const COLORS: readonly (readonly [number, number, number, number])[] = [
 ];
 
 // 24 vertices (4 per face), not 8 corners. A corner is shared by 3 faces, but a vertex holds
-// only one normal. Each face needs its own normal for flat lighting, so each face gets its own 4 vertices.
+// only one normal. Each face needs its own normal for flat lighting, so each face gets its own 4 vertices
 /** Interleaved vertex data: x, y, z, nx, ny, nz per vertex. Half-size 0.5, counter-clockwise seen from outside. */
 export const CUBE_VERTICES = new Float32Array([
   //   x      y      z    nx  ny  nz
   // +Z face (front)
-  -0.5, -0.5,  0.5,   0,  0,  1, // bottom left
-   0.5, -0.5,  0.5,   0,  0,  1, // bottom right
-   0.5,  0.5,  0.5,   0,  0,  1, // top right
-  -0.5,  0.5,  0.5,   0,  0,  1, // top left
+  -0.5, -0.5, 0.5, 0, 0, 1, // bottom left
+  0.5, -0.5, 0.5, 0, 0, 1, // bottom right
+  0.5, 0.5, 0.5, 0, 0, 1, // top right
+  -0.5, 0.5, 0.5, 0, 0, 1, // top left
   // -Z face (back)
-   0.5, -0.5, -0.5,   0,  0, -1,
-  -0.5, -0.5, -0.5,   0,  0, -1,
-  -0.5,  0.5, -0.5,   0,  0, -1,
-   0.5,  0.5, -0.5,   0,  0, -1,
+  0.5, -0.5, -0.5, 0, 0, -1,
+  -0.5, -0.5, -0.5, 0, 0, -1,
+  -0.5, 0.5, -0.5, 0, 0, -1,
+  0.5, 0.5, -0.5, 0, 0, -1,
   // +X face (right)
-   0.5, -0.5,  0.5,   1,  0,  0,
-   0.5, -0.5, -0.5,   1,  0,  0,
-   0.5,  0.5, -0.5,   1,  0,  0,
-   0.5,  0.5,  0.5,   1,  0,  0,
+  0.5, -0.5, 0.5, 1, 0, 0,
+  0.5, -0.5, -0.5, 1, 0, 0,
+  0.5, 0.5, -0.5, 1, 0, 0,
+  0.5, 0.5, 0.5, 1, 0, 0,
   // -X face (left)
-  -0.5, -0.5, -0.5,  -1,  0,  0,
-  -0.5, -0.5,  0.5,  -1,  0,  0,
-  -0.5,  0.5,  0.5,  -1,  0,  0,
-  -0.5,  0.5, -0.5,  -1,  0,  0,
+  -0.5, -0.5, -0.5, -1, 0, 0,
+  -0.5, -0.5, 0.5, -1, 0, 0,
+  -0.5, 0.5, 0.5, -1, 0, 0,
+  -0.5, 0.5, -0.5, -1, 0, 0,
   // +Y face (top)
-  -0.5,  0.5,  0.5,   0,  1,  0,
-   0.5,  0.5,  0.5,   0,  1,  0,
-   0.5,  0.5, -0.5,   0,  1,  0,
-  -0.5,  0.5, -0.5,   0,  1,  0,
+  -0.5, 0.5, 0.5, 0, 1, 0,
+  0.5, 0.5, 0.5, 0, 1, 0,
+  0.5, 0.5, -0.5, 0, 1, 0,
+  -0.5, 0.5, -0.5, 0, 1, 0,
   // -Y face (bottom)
-  -0.5, -0.5, -0.5,   0, -1,  0,
-   0.5, -0.5, -0.5,   0, -1,  0,
-   0.5, -0.5,  0.5,   0, -1,  0,
-  -0.5, -0.5,  0.5,   0, -1,  0,
+  -0.5, -0.5, -0.5, 0, -1, 0,
+  0.5, -0.5, -0.5, 0, -1, 0,
+  0.5, -0.5, 0.5, 0, -1, 0,
+  -0.5, -0.5, 0.5, 0, -1, 0,
 ]);
 
 /** Two triangles per face, 36 indices. Each face: (0, 1, 2) and (0, 2, 3), both counter-clockwise. */
 export const CUBE_INDICES = new Uint16Array([
-   0,  1,  2,   0,  2,  3, // +Z
-   4,  5,  6,   4,  6,  7, // -Z
-   8,  9, 10,   8, 10, 11, // +X
-  12, 13, 14,  12, 14, 15, // -X
-  16, 17, 18,  16, 18, 19, // +Y
-  20, 21, 22,  20, 22, 23, // -Y
+  0, 1, 2, 0, 2, 3, // +Z
+  4, 5, 6, 4, 6, 7, // -Z
+  8, 9, 10, 8, 10, 11, // +X
+  12, 13, 14, 12, 14, 15, // -X
+  16, 17, 18, 16, 18, 19, // +Y
+  20, 21, 22, 20, 22, 23, // -Y
 ]);
 
 // Hacemos los puntos del cañon
@@ -117,3 +117,81 @@ export const GRAVEDAD = -9.8;
 
 // Valores escalares de rapidez inicial para los niveles 1, 2 y 3
 export const RAPIDEZ_FUERZA: readonly [number, number, number] = [8.0, 12.0, 16.0];
+
+// Dimensiones y escala de la base del tanque
+export const ANCHO_BASE_TANQUE: number = 1.6;
+export const ALTO_BASE_TANQUE: number = 0.65;
+export const LARGO_BASE_TANQUE: number = 1.2;
+export const ESCALA_BASE_TANQUE: readonly [number, number, number] = [
+  ANCHO_BASE_TANQUE,
+  ALTO_BASE_TANQUE,
+  LARGO_BASE_TANQUE,
+];
+
+// Dimensiones y escala de la torreta superior del tanque
+export const ANCHO_TORRETA: number = 0.9;
+export const ALTO_TORRETA: number = 0.45;
+export const LARGO_TORRETA: number = 0.9;
+export const ESCALA_TORRETA: readonly [number, number, number] = [
+  ANCHO_TORRETA,
+  ALTO_TORRETA,
+  LARGO_TORRETA,
+];
+
+// Dimensiones y escala del cañón; su longitud coincide con el montaje de la bala
+export const DIAMETRO_CAÑON: number = 0.3;
+export const LONGITUD_CAÑON: number = 1.3;
+export const ESCALA_CAÑON: readonly [number, number, number] = [
+  DIAMETRO_CAÑON,
+  DIAMETRO_CAÑON,
+  LONGITUD_CAÑON,
+];
+
+// Cantidad y escala de las barras indicadoras de fuerza
+export const CANTIDAD_BARRAS_FUERZA: number = 3;
+export const ESCALA_BARRA_FUERZA: readonly [number, number, number] = [0.65, 0.1, 0.1];
+
+// Dimensiones, escala y posición del suelo del escenario
+export const ANCHO_SUELO: number = 24;
+export const ALTO_SUELO: number = 0.2;
+export const LARGO_SUELO: number = 100;
+export const ESCALA_SUELO: readonly [number, number, number] = [
+  ANCHO_SUELO,
+  ALTO_SUELO,
+  LARGO_SUELO,
+];
+export const POSICION_SUELO: readonly [number, number, number] = [0, -ALTO_SUELO / 2, -4];
+
+// Offsets locales de mallas y pivotes jerárquicos del tanque
+export const OFFSET_MALLA_BASE_TANQUE: readonly [number, number, number] = [
+  0,
+  ALTO_BASE_TANQUE / 2,
+  0,
+];
+export const OFFSET_PIVOTE_TORRETA: readonly [number, number, number] = [0, ALTO_BASE_TANQUE, 0];
+export const OFFSET_MALLA_TORRETA: readonly [number, number, number] = [0, ALTO_TORRETA / 2, 0];
+export const OFFSET_PIVOTE_CAÑON: readonly [number, number, number] = [0, 0.28, -0.3];
+export const OFFSET_MALLA_CAÑON: readonly [number, number, number] = [0, 0, -LONGITUD_CAÑON / 2];
+export const OFFSET_PUNTA_CAÑON: readonly [number, number, number] = [0, 0, -LONGITUD_CAÑON];
+
+// Offset inicial y separación vertical entre las barras de fuerza
+export const OFFSET_BARRA_FUERZA_INICIAL: readonly [number, number, number] = [0, 0.17, 0.62];
+export const PASO_Y_BARRA_FUERZA: number = 0.16;
+
+// Velocidades de desplazamiento y giro del tanque, la torreta y el cañón
+export const VELOCIDAD_DESPLAZAMIENTO_TANQUE: number = 5;
+export const VELOCIDAD_GIRO_TANQUE_RAD: number = Math.PI / 2;
+export const VELOCIDAD_GIRO_TORRETA_RAD: number = Math.PI / 2;
+export const VELOCIDAD_ELEVACION_CAÑON_GRADOS: number = 40;
+
+// Margen de seguridad y límites permitidos del suelo en X y Z
+export const MARGEN_BORDE_SUELO: number = 2;
+export const LIMITE_SUELO_X_MIN: number = -(ANCHO_SUELO / 2 - MARGEN_BORDE_SUELO);
+export const LIMITE_SUELO_X_MAX: number = ANCHO_SUELO / 2 - MARGEN_BORDE_SUELO;
+export const LIMITE_SUELO_Z_MIN: number = POSICION_SUELO[2] - LARGO_SUELO / 2 + MARGEN_BORDE_SUELO;
+export const LIMITE_SUELO_Z_MAX: number = POSICION_SUELO[2] + LARGO_SUELO / 2 - MARGEN_BORDE_SUELO;
+
+// Ángulos inicial, mínimo y máximo de elevación del cañón en grados
+export const ANGULO_CAÑON_INICIAL_GRADOS: number = 45;
+export const ANGULO_CAÑON_MIN_GRADOS: number = 5;
+export const ANGULO_CAÑON_MAX_GRADOS: number = 90;
