@@ -282,3 +282,23 @@ export const RUTAS_TEXTURAS_HUD: RutasTexturasHUD = {
   fuerza3: null,
   mira: null,
 };
+
+// Rutas de imagen opcionales para las texturas 3D de la escena
+export interface RutasTexturasEscena {
+  terreno: string | null;
+  caja: string | null;
+  pared: string | null;
+  skybox: string | null;
+  arbusto: string | null;
+  tanqueNeutral: string | null;
+}
+
+// Mapa de rutas de texturas 3D inicializado sin archivos asignados
+export const RUTAS_TEXTURAS_ESCENA: RutasTexturasEscena = {
+  terreno: null,
+  caja: null,
+  pared: null,
+  skybox: null,
+  arbusto: null,
+  tanqueNeutral: null,
+};

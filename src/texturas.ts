@@ -1,9 +1,10 @@
-// src/texturas.ts: carga texturas WebGL2 y genera texturas RGBA provisionales del HUD en memoria
-// Usado por la inicialización del HUD para mostrar placas, dígitos y mira sin usar Canvas 2D
+// src/texturas.ts: carga texturas WebGL2 y genera respaldos RGBA para el HUD y la escena 3D.
+// Usado por el HUD y la escena 3D para disponer de texturas sin depender de archivos externos.
 
 import {
   COLUMNAS_ATLAS_DIGITOS,
   FILAS_ATLAS_DIGITOS,
+  RUTAS_TEXTURAS_ESCENA,
   RUTAS_TEXTURAS_HUD,
 } from './constants';
 import { TEXTURE_UNIT } from './vendor/ff/ff';
@@ -15,8 +16,11 @@ export interface DatosTexturaRGBA {
   pixeles: Uint8Array;
 }
 
-// Modos de filtrado soportados para texturas 2D del HUD sin mipmaps
+// Modos de filtrado soportados para texturas 2D sin mipmaps
 export type FiltroTextura = 'nearest' | 'linear';
+
+// Modos de envoltura soportados en los ejes S y T de la textura
+export type EnvolturaTextura = 'clamp' | 'repeat';
 
 // Tupla RGBA de 8 bits por canal en el rango 0 a 255
 type ColorRGBA8 = readonly [number, number, number, number];
@@ -31,6 +35,16 @@ export interface TexturasHUD {
   fuerza2: WebGLTexture;
   fuerza3: WebGLTexture;
   mira: WebGLTexture;
+}
+
+// Conjunto de texturas WebGL2 listas para los objetos 3D de la escena
+export interface TexturasEscena {
+  terreno: WebGLTexture;
+  caja: WebGLTexture;
+  pared: WebGLTexture;
+  skybox: WebGLTexture;
+  arbusto: WebGLTexture;
+  tanqueNeutral: WebGLTexture;
 }
 
 const ANCHO_GLIFO = 5;
@@ -59,10 +73,15 @@ const FUENTE_5X7: Record<string, readonly string[]> = {
 };
 
 // Configura envoltura y filtros de muestreo sin mipmaps en la textura enlazada
-function configurarParametrosTextura(gl: WebGL2RenderingContext, filtro: FiltroTextura): void {
+function configurarParametrosTextura(
+  gl: WebGL2RenderingContext,
+  filtro: FiltroTextura,
+  envoltura: EnvolturaTextura = 'clamp',
+): void {
   const modoFiltro = filtro === 'linear' ? gl.LINEAR : gl.NEAREST;
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const modoEnvoltura = envoltura === 'repeat' ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, modoEnvoltura);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, modoEnvoltura);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, modoFiltro);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, modoFiltro);
 }
@@ -182,6 +201,7 @@ export function cargarTexturaDesdeURL(
   url: string | null,
   texturaFallback: DatosTexturaRGBA,
   filtro: FiltroTextura = 'nearest',
+  envoltura: EnvolturaTextura = 'clamp',
 ): WebGLTexture {
   const textura = gl.createTexture();
   if (!textura) {
@@ -192,7 +212,7 @@ export function cargarTexturaDesdeURL(
   gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
   gl.bindTexture(gl.TEXTURE_2D, textura);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
-  configurarParametrosTextura(gl, filtro);
+  configurarParametrosTextura(gl, filtro, envoltura);
   gl.texImage2D(
     gl.TEXTURE_2D,
     0,
@@ -205,17 +225,20 @@ export function cargarTexturaDesdeURL(
     texturaFallback.pixeles,
   );
 
-  if (url === null) {
+  if (url === null || url.trim() === '') {
     return textura;
   }
 
   // Carga la imagen asíncronamente y reemplaza los píxeles si responde con éxito
   const imagen = new Image();
   imagen.onload = () => {
+    if (imagen.naturalWidth === 0 || imagen.naturalHeight === 0) {
+      return;
+    }
     gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
     gl.bindTexture(gl.TEXTURE_2D, textura);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
-    configurarParametrosTextura(gl, filtro);
+    configurarParametrosTextura(gl, filtro, envoltura);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, imagen);
   };
   imagen.onerror = () => {
@@ -345,6 +368,186 @@ export function crearTexturasHUD(gl: WebGL2RenderingContext): TexturasHUD {
       gl,
       RUTAS_TEXTURAS_HUD.mira,
       generarTexturaMira(),
+    ),
+  };
+}
+
+// ----------------------------------------------------------------------------------------
+
+// Genera una textura RGBA repetible de tierra marrón para el terreno
+export function generarTexturaTerreno(): DatosTexturaRGBA {
+  const tamaño = 64;
+  const tierraBase: ColorRGBA8 = [132, 86, 48, 255];
+  const tierraOscura: ColorRGBA8 = [108, 68, 36, 255];
+  const tierraClara: ColorRGBA8 = [156, 106, 64, 255];
+  const piedra: ColorRGBA8 = [92, 62, 38, 255];
+  const datos = crearBuferRGBA(tamaño, tamaño, tierraBase);
+
+  // Distribuye parches y piedritas en cuadrantes para suavizar la repetición
+  pintarRectangulo(datos, 4, 6, 16, 10, tierraOscura);
+  pintarRectangulo(datos, 36, 12, 18, 12, tierraClara);
+  pintarRectangulo(datos, 14, 38, 20, 12, tierraClara);
+  pintarRectangulo(datos, 44, 42, 14, 14, tierraOscura);
+  pintarRectangulo(datos, 10, 22, 4, 4, piedra);
+  pintarRectangulo(datos, 28, 8, 4, 3, piedra);
+  pintarRectangulo(datos, 52, 28, 4, 4, piedra);
+  pintarRectangulo(datos, 24, 52, 5, 3, piedra);
+
+  return datos;
+}
+
+// Genera una textura RGBA de madera con tablones y marco para cajas
+export function generarTexturaCaja(): DatosTexturaRGBA {
+  const tamaño = 64;
+  const maderaBase: ColorRGBA8 = [184, 130, 74, 255];
+  const maderaClara: ColorRGBA8 = [202, 150, 92, 255];
+  const maderaOscura: ColorRGBA8 = [120, 76, 36, 255];
+  const datos = crearBuferRGBA(tamaño, tamaño, maderaBase);
+
+  // Dibuja vetas horizontales y divisiones entre tablones
+  pintarRectangulo(datos, 0, 8, tamaño, 6, maderaClara);
+  pintarRectangulo(datos, 0, 34, tamaño, 6, maderaClara);
+  pintarRectangulo(datos, 0, 20, tamaño, 2, maderaOscura);
+  pintarRectangulo(datos, 0, 42, tamaño, 2, maderaOscura);
+
+  // Agrega un marco doble en los bordes de la caja
+  dibujarBorde(datos, 5, maderaOscura);
+  dibujarBorde(datos, 2, [92, 56, 24, 255]);
+
+  return datos;
+}
+
+// Genera una textura RGBA repetible de ladrillos rojos con mortero claro
+export function generarTexturaPared(): DatosTexturaRGBA {
+  const tamaño = 64;
+  const mortero: ColorRGBA8 = [205, 198, 186, 255];
+  const ladrilloClaro: ColorRGBA8 = [176, 68, 48, 255];
+  const ladrilloOscuro: ColorRGBA8 = [150, 54, 38, 255];
+  const datos = crearBuferRGBA(tamaño, tamaño, mortero);
+
+  const altoFila = 16;
+  const anchoLadrillo = 32;
+  const junta = 2;
+
+  // Dibuja cuatro filas de ladrillos intercaladas para permitir repetición continua
+  for (let fila = 0; fila < 4; fila++) {
+    const y = fila * altoFila + junta;
+    const alto = altoFila - junta * 2;
+    const desplazamiento = (fila % 2) * (anchoLadrillo / 2);
+
+    for (let col = -1; col < 3; col++) {
+      const x = col * anchoLadrillo + desplazamiento + junta;
+      const color = (fila + col) % 2 === 0 ? ladrilloClaro : ladrilloOscuro;
+      pintarRectangulo(datos, x, y, anchoLadrillo - junta * 2, alto, color);
+    }
+  }
+
+  return datos;
+}
+
+// Genera una textura RGBA con degradado vertical azul para el skybox
+export function generarTexturaSkybox(): DatosTexturaRGBA {
+  const tamaño = 64;
+  const datos = crearBuferRGBA(tamaño, tamaño, [135, 206, 235, 255]);
+
+  // Interpola del azul intenso superior al azul claro del horizonte
+  for (let y = 0; y < tamaño; y++) {
+    const factor = y / (tamaño - 1);
+    const r = Math.round(70 + (190 - 70) * factor);
+    const g = Math.round(145 + (232 - 145) * factor);
+    const b = Math.round(225 + (250 - 225) * factor);
+    pintarRectangulo(datos, 0, y, tamaño, 1, [r, g, b, 255]);
+  }
+
+  return datos;
+}
+
+// Genera una textura RGBA de arbusto con fondo transparente para billboards
+export function generarTexturaArbusto(): DatosTexturaRGBA {
+  const tamaño = 64;
+  // Usa RGB verde con alfa cero para evitar bordes oscuros al filtrar
+  const fondoTransparente: ColorRGBA8 = [45, 110, 45, 0];
+  const verdeOscuro: ColorRGBA8 = [34, 96, 36, 255];
+  const verdeMedio: ColorRGBA8 = [56, 138, 52, 255];
+  const verdeClaro: ColorRGBA8 = [88, 174, 72, 255];
+  const tronco: ColorRGBA8 = [102, 66, 36, 255];
+  const datos = crearBuferRGBA(tamaño, tamaño, fondoTransparente);
+
+  // Construye el tronco inferior y la copa escalonada del arbusto
+  pintarRectangulo(datos, 27, 50, 10, 12, tronco);
+  pintarRectangulo(datos, 10, 26, 44, 26, verdeOscuro);
+  pintarRectangulo(datos, 16, 16, 32, 32, verdeMedio);
+  pintarRectangulo(datos, 22, 10, 20, 18, verdeClaro);
+  pintarRectangulo(datos, 14, 24, 14, 14, verdeClaro);
+  pintarRectangulo(datos, 36, 26, 14, 14, verdeClaro);
+
+  return datos;
+}
+
+// Genera una textura RGBA metálica clara para modular el color del tanque
+export function generarTexturaTanqueNeutral(): DatosTexturaRGBA {
+  const tamaño = 64;
+  const metalBase: ColorRGBA8 = [232, 236, 240, 255];
+  const juntaPanel: ColorRGBA8 = [196, 202, 210, 255];
+  const remache: ColorRGBA8 = [170, 178, 188, 255];
+  const datos = crearBuferRGBA(tamaño, tamaño, metalBase);
+
+  // Traza borde sutil, líneas de placa y remaches en las esquinas
+  dibujarBorde(datos, 2, juntaPanel);
+  pintarRectangulo(datos, 0, 31, tamaño, 2, juntaPanel);
+  pintarRectangulo(datos, 31, 0, 2, tamaño, juntaPanel);
+  pintarRectangulo(datos, 6, 6, 3, 3, remache);
+  pintarRectangulo(datos, 55, 6, 3, 3, remache);
+  pintarRectangulo(datos, 6, 55, 3, 3, remache);
+  pintarRectangulo(datos, 55, 55, 3, 3, remache);
+
+  return datos;
+}
+
+// Crea y devuelve todas las texturas 3D usando las rutas configuradas y respaldos
+export function crearTexturasEscena(gl: WebGL2RenderingContext): TexturasEscena {
+  return {
+    terreno: cargarTexturaDesdeURL(
+      gl,
+      RUTAS_TEXTURAS_ESCENA.terreno,
+      generarTexturaTerreno(),
+      'linear',
+      'repeat',
+    ),
+    caja: cargarTexturaDesdeURL(
+      gl,
+      RUTAS_TEXTURAS_ESCENA.caja,
+      generarTexturaCaja(),
+      'linear',
+      'clamp',
+    ),
+    pared: cargarTexturaDesdeURL(
+      gl,
+      RUTAS_TEXTURAS_ESCENA.pared,
+      generarTexturaPared(),
+      'linear',
+      'repeat',
+    ),
+    skybox: cargarTexturaDesdeURL(
+      gl,
+      RUTAS_TEXTURAS_ESCENA.skybox,
+      generarTexturaSkybox(),
+      'linear',
+      'clamp',
+    ),
+    arbusto: cargarTexturaDesdeURL(
+      gl,
+      RUTAS_TEXTURAS_ESCENA.arbusto,
+      generarTexturaArbusto(),
+      'linear',
+      'clamp',
+    ),
+    tanqueNeutral: cargarTexturaDesdeURL(
+      gl,
+      RUTAS_TEXTURAS_ESCENA.tanqueNeutral,
+      generarTexturaTanqueNeutral(),
+      'linear',
+      'clamp',
     ),
   };
 }
