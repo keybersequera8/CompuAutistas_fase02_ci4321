@@ -1,6 +1,7 @@
 // src/main.ts: ciclo principal de entrada, actualización, grafo de escena y renderizado WebGL2
 import './style.css';
-import { mat4, vec3 } from 'gl-matrix';
+// Importa mat4 y vec3 de gl-matrix para matrices y vectores
+import { mat4, vec3, type ReadonlyMat4 } from 'gl-matrix';
 import { ATTRIB, createFixedFunction, LIGHTING, type FixedFunction } from './vendor/ff/ff';
 import {
   CANVAS_HEIGHT,
@@ -37,6 +38,8 @@ import { NodoEscena, type GeometriaNodo } from './grafoEscena';
 import { Tanque } from './tanque';
 // Importa el controlador de cámaras de la escena
 import { ControladorCamara, TipoCamara } from './camara';
+// Importa la interfaz HUD 2D superpuesta por Camera Stacking
+import { InterfazHUD } from './interfazHUD';
 
 // Importa el controlador de tiempo para gestionar el ciclo del juego
 import { Tiempo } from './tiempo';
@@ -93,7 +96,7 @@ function setupState(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement): void
 }
 
 // Step 6. Scene: lighting, one directional light, camera.
-function setupScene(ff: FixedFunction): void {
+function setupScene(ff: FixedFunction): mat4 {
   ff.enable(LIGHTING);
   ff.setGlobalAmbient([0.2, 0.2, 0.2, 1]); // the FF default, set explicitly to make it visible
 
@@ -108,6 +111,7 @@ function setupScene(ff: FixedFunction): void {
   // Aspect = width / height of the drawing buffer (4:3). A wrong aspect stretches the cube.
   const projection = mat4.perspective(mat4.create(), Math.PI / 4, CANVAS_WIDTH / CANVAS_HEIGHT, 0.1, 100);
   ff.setProjectionMatrix(projection);
+  return projection;
 }
 
 // ---------------------------------------------------------------------------
@@ -374,8 +378,8 @@ function crearEscena(
   return { raizEscena, tanque, nodoProyectil, nodosObjetivos };
 }
 
-// Actualiza tanque, cañón, proyectil, objetivos y matrices del grafo en CPU
-function update(t: Tiempo, escena: EscenaJuego): void {
+// Actualiza tanque, cañón, proyectil, objetivos, HUD y matrices del grafo en CPU
+function update(t: Tiempo, escena: EscenaJuego, hud: InterfazHUD): void {
   // Extrae el delta de tiempo en segundos para los cálculos cinemáticos
   const dt = t.delta;
 
@@ -442,16 +446,25 @@ function update(t: Tiempo, escena: EscenaJuego): void {
   escena.nodoProyectil.actualizarMatricesMundo();
   // Actualiza la visibilidad según la cámara activa y el estado del proyectil
   actualizarVisibilidadProyectil(escena);
+  // Sincroniza el HUD con el modo de cámara actual
+  hud.actualizar(camara.obtenerEstadoHUD());
   for (let i = 0; i < objetivos.length; i++) {
     escena.nodosObjetivos[i].visible = objetivos[i].activo;
   }
 }
 
-// Limpia los buffers, aplica la vista actual y dibuja el grafo de escena
-function render(gl: WebGL2RenderingContext, ff: FixedFunction, raizEscena: NodoEscena): void {
+// Limpia los buffers, aplica la vista actual y dibuja el grafo 3D y el HUD 2D
+function render(
+  gl: WebGL2RenderingContext,
+  ff: FixedFunction,
+  raizEscena: NodoEscena,
+  hud: InterfazHUD,
+  proyeccionPerspectiva: ReadonlyMat4,
+): void {
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   ff.setViewMatrix(camara.obtenerMatrizVista());
   raizEscena.renderizar(gl, ff);
+  hud.renderizar(gl, ff, proyeccionPerspectiva);
 }
 
 function run(canvas: HTMLCanvasElement): void {
@@ -503,8 +516,12 @@ function run(canvas: HTMLCanvasElement): void {
   actualizarVisibilidadProyectil(escena);
 
   setupState(gl, canvas);
-  setupScene(ff);
+  const proyeccionPerspectiva = setupScene(ff);
   setupInput();
+
+  // Inicializa el HUD ortográfico y lo sincroniza con la cámara inicial
+  const hud = new InterfazHUD(gl);
+  hud.actualizar(camara.obtenerEstadoHUD());
 
   // Instancia el controlador de tiempo
   let tiempo: Tiempo | null = null;
@@ -518,8 +535,8 @@ function run(canvas: HTMLCanvasElement): void {
     }
 
     processInput(escena);
-    update(tiempo, escena);
-    render(gl, ff, escena.raizEscena);
+    update(tiempo, escena, hud);
+    render(gl, ff, escena.raizEscena, hud, proyeccionPerspectiva);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
