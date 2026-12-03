@@ -4,6 +4,7 @@ import './style.css';
 import { mat4, vec3, type ReadonlyMat4 } from 'gl-matrix';
 import { ATTRIB, createFixedFunction, LIGHTING, type FixedFunction } from './vendor/ff/ff';
 import {
+  BILLBOARDS_ESCENA,
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   CLEAR_COLOR,
@@ -44,6 +45,8 @@ import { InterfazHUD } from './interfazHUD';
 import { crearTexturasEscena, type TexturasEscena } from './texturas';
 // Importa la clase Skybox para dibujar el cielo envolvente de fondo
 import { Skybox } from './skybox';
+// Importa el sistema de billboards decorativos con transparencia
+import { SistemaBillboards } from './billboards';
 
 // Importa el controlador de tiempo para gestionar el ciclo del juego
 import { Tiempo } from './tiempo';
@@ -378,8 +381,13 @@ function crearEscena(
   return { raizEscena, tanque, nodoProyectil, nodosObjetivos };
 }
 
-// Actualiza tanque, cañón, proyectil, objetivos, HUD y matrices del grafo en CPU
-function update(t: Tiempo, escena: EscenaJuego, hud: InterfazHUD): void {
+// Actualiza tanque, cañón, proyectil, objetivos, billboards, HUD y matrices del grafo
+function update(
+  t: Tiempo,
+  escena: EscenaJuego,
+  hud: InterfazHUD,
+  billboards: SistemaBillboards,
+): void {
   // Extrae el delta de tiempo en segundos para los cálculos cinemáticos
   const dt = t.delta;
 
@@ -394,6 +402,7 @@ function update(t: Tiempo, escena: EscenaJuego, hud: InterfazHUD): void {
   escena.raizEscena.actualizarMatricesMundo();
   // Calcula la nueva matriz de vista en CPU con el tanque actualizado
   camara.actualizar(escena.tanque);
+  billboards.actualizar(camara.obtenerPosicionOjo());
   const matrizPunta = escena.tanque.nodoPuntaCañon.matrizMundo;
 
   // Ejecuta el disparo pendiente con la matriz de mundo exacta de este cuadro
@@ -455,12 +464,13 @@ function update(t: Tiempo, escena: EscenaJuego, hud: InterfazHUD): void {
   }
 }
 
-// Limpia los buffers y dibuja el skybox, el grafo 3D y el HUD 2D
+// Limpia los buffers y dibuja el skybox, la escena 3D, los billboards y el HUD
 function render(
   gl: WebGL2RenderingContext,
   ff: FixedFunction,
   skybox: Skybox,
   raizEscena: NodoEscena,
+  billboards: SistemaBillboards,
   hud: InterfazHUD,
   proyeccionPerspectiva: ReadonlyMat4,
 ): void {
@@ -469,6 +479,7 @@ function render(
   ff.setProjectionMatrix(proyeccionPerspectiva);
   skybox.dibujar(gl, ff, matrizVista);
   raizEscena.renderizar(gl, ff);
+  billboards.renderizar(gl, ff);
   hud.renderizar(gl, ff, proyeccionPerspectiva);
 }
 
@@ -508,6 +519,8 @@ function run(canvas: HTMLCanvasElement): void {
   const texturasEscena = crearTexturasEscena(gl);
   // Crea el skybox envolvente usando la textura de cielo cargada
   const skybox = new Skybox(gl, texturasEscena.skybox);
+  // Crea los billboards de arbustos sin agregarlos a las colisiones
+  const billboards = new SistemaBillboards(gl, BILLBOARDS_ESCENA, texturasEscena.arbusto);
   const escena = crearEscena(
     geometriaCubo,
     geometriaCañon,
@@ -520,6 +533,7 @@ function run(canvas: HTMLCanvasElement): void {
   escena.raizEscena.actualizarMatricesMundo();
   // Sincroniza la cámara inicial tras el primer cálculo de matrices de mundo
   camara.actualizar(escena.tanque);
+  billboards.actualizar(camara.obtenerPosicionOjo());
   proyectil.actualizarEnReposo(escena.tanque.nodoPuntaCañon.matrizMundo);
   escena.nodoProyectil.establecerPosicion(
     proyectil.posicion[0],
@@ -552,8 +566,8 @@ function run(canvas: HTMLCanvasElement): void {
     }
 
     processInput(escena);
-    update(tiempo, escena, hud);
-    render(gl, ff, skybox, escena.raizEscena, hud, proyeccionPerspectiva);
+    update(tiempo, escena, hud, billboards);
+    render(gl, ff, skybox, escena.raizEscena, billboards, hud, proyeccionPerspectiva);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
