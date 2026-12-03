@@ -42,6 +42,8 @@ import { ControladorCamara, TipoCamara } from './camara';
 // Importa la interfaz HUD 2D y el cargador de texturas de la escena
 import { InterfazHUD } from './interfazHUD';
 import { crearTexturasEscena, type TexturasEscena } from './texturas';
+// Importa la clase Skybox para dibujar el cielo envolvente de fondo
+import { Skybox } from './skybox';
 
 // Importa el controlador de tiempo para gestionar el ciclo del juego
 import { Tiempo } from './tiempo';
@@ -453,16 +455,19 @@ function update(t: Tiempo, escena: EscenaJuego, hud: InterfazHUD): void {
   }
 }
 
-// Limpia los buffers, aplica la vista actual y dibuja el grafo 3D y el HUD 2D
+// Limpia los buffers y dibuja el skybox, el grafo 3D y el HUD 2D
 function render(
   gl: WebGL2RenderingContext,
   ff: FixedFunction,
+  skybox: Skybox,
   raizEscena: NodoEscena,
   hud: InterfazHUD,
   proyeccionPerspectiva: ReadonlyMat4,
 ): void {
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  ff.setViewMatrix(camara.obtenerMatrizVista());
+  const matrizVista = camara.obtenerMatrizVista();
+  ff.setProjectionMatrix(proyeccionPerspectiva);
+  skybox.dibujar(gl, ff, matrizVista);
   raizEscena.renderizar(gl, ff);
   hud.renderizar(gl, ff, proyeccionPerspectiva);
 }
@@ -501,6 +506,8 @@ function run(canvas: HTMLCanvasElement): void {
   };
   // Carga o genera las texturas de la escena 3D
   const texturasEscena = crearTexturasEscena(gl);
+  // Crea el skybox envolvente usando la textura de cielo cargada
+  const skybox = new Skybox(gl, texturasEscena.skybox);
   const escena = crearEscena(
     geometriaCubo,
     geometriaCañon,
@@ -546,7 +553,7 @@ function run(canvas: HTMLCanvasElement): void {
 
     processInput(escena);
     update(tiempo, escena, hud);
-    render(gl, ff, escena.raizEscena, hud, proyeccionPerspectiva);
+    render(gl, ff, skybox, escena.raizEscena, hud, proyeccionPerspectiva);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
