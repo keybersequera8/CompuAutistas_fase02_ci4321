@@ -1,10 +1,19 @@
 // src/grafoEscena.ts: árbol de escena n-ario y pila de matrices para transformaciones jerárquicas y renderizado en WebGL2
 
 import { mat3, mat4, vec3 } from 'gl-matrix';
-import type { Color, FixedFunction, MaterialParams } from './vendor/ff/ff';
+import {
+  LIGHTING,
+  TEXTURE_2D,
+  TEXTURE_UNIT,
+  type Color,
+  type FixedFunction,
+  type MaterialParams,
+} from './vendor/ff/ff';
 
 // Matriz 3x3 reutilizable para evitar asignaciones de memoria durante el renderizado
 const matrizNormal = mat3.create();
+// Color blanco neutro para modular texturas sin alterar brillo ni opacidad
+const COLOR_UNLIT_NEUTRO: Color = [1, 1, 1, 1];
 
 // GeometriaNodo describe la malla WebGL asociada a un nodo dibujable
 export interface GeometriaNodo {
@@ -47,7 +56,7 @@ export class PilaMatrices {
   }
 }
 
-// NodoEscena representa un nodo del árbol n-ario con transformación local, jerarquía, material y geometría
+// NodoEscena representa un nodo del árbol con transformaciones, geometría, material, textura y color directo
 export class NodoEscena {
   nombre: string;
   hijos: NodoEscena[];
@@ -58,6 +67,10 @@ export class NodoEscena {
   matrizMundo: mat4;
   geometria: GeometriaNodo | null;
   material: MaterialParams | null;
+  // Textura WebGL opcional aplicada al dibujar este nodo
+  textura: WebGLTexture | null = null;
+  // Color directo opcional usado cuando la iluminación está desactivada
+  colorUnlit: Color | null = null;
 
   // Inicializa el nodo en el origen con escala unitaria, visible y sin hijos
   constructor(
@@ -139,12 +152,31 @@ export class NodoEscena {
     }
 
     if (this.geometria !== null) {
-      if (this.material !== null) {
-        ff.setMaterial(this.material);
-      }
-      mat3.normalFromMat4(matrizNormal, this.matrizMundo);
+      // Sube la matriz de mundo del nodo antes de configurar color o iluminación
       ff.setModelMatrix(this.matrizMundo);
-      ff.setNormalMatrix(matrizNormal);
+
+      if (ff.isEnabled(LIGHTING)) {
+        // Con iluminación activa, aplica material y actualiza la matriz de normales
+        if (this.material !== null) {
+          ff.setMaterial(this.material);
+        }
+        mat3.normalFromMat4(matrizNormal, this.matrizMundo);
+        ff.setNormalMatrix(matrizNormal);
+      } else {
+        // Sin iluminación, usa el color directo o blanco neutro para modulación
+        ff.setColor(this.colorUnlit ?? COLOR_UNLIT_NEUTRO);
+      }
+
+      if (this.textura !== null) {
+        // Enlaza la textura en la unidad oficial de FF y activa muestreo 2D
+        gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, this.textura);
+        ff.enable(TEXTURE_2D);
+      } else {
+        // Desactiva muestreo 2D para evitar fugas de textura entre nodos
+        ff.disable(TEXTURE_2D);
+      }
+
       gl.bindVertexArray(this.geometria.vao);
       ff.drawElements(
         this.geometria.modo ?? gl.TRIANGLES,
