@@ -10,7 +10,7 @@ import {
   CUBE_INDICES,
   CUBE_VERTICES,
   ESCALA_SUELO,
-  GROUND_COLOR,
+  OBSTACULOS_ESCENA,
   POSICION_SUELO,
   CAÑON_VERTICES,
   CAÑON_INDICES,
@@ -39,8 +39,9 @@ import { NodoEscena, type GeometriaNodo } from './grafoEscena';
 import { Tanque } from './tanque';
 // Importa el controlador de cámaras de la escena
 import { ControladorCamara, TipoCamara } from './camara';
-// Importa la interfaz HUD 2D superpuesta por Camera Stacking
+// Importa la interfaz HUD 2D y el cargador de texturas de la escena
 import { InterfazHUD } from './interfazHUD';
+import { crearTexturasEscena, type TexturasEscena } from './texturas';
 
 // Importa el controlador de tiempo para gestionar el ciclo del juego
 import { Tiempo } from './tiempo';
@@ -306,17 +307,20 @@ interface EscenaJuego {
   nodosObjetivos: NodoEscena[];
 }
 
-// Crea el árbol de escena inicial con el suelo, tanque, objetivos y proyectil
+// Crea el árbol de escena inicial con el suelo, tanque, objetivos y obstáculos
 function crearEscena(
   geometriaCubo: GeometriaNodo,
   geometriaCañon: GeometriaNodo,
   geometriaProyectil: GeometriaNodo,
   geometriaObjetivo: GeometriaNodo,
+  texturasEscena: TexturasEscena,
 ): EscenaJuego {
   const raizEscena = new NodoEscena('raizEscena');
 
   const nodoSuelo = new NodoEscena('suelo', geometriaCubo);
-  nodoSuelo.establecerColor(GROUND_COLOR);
+  // Usa material blanco para mostrar los colores reales de la textura iluminada
+  nodoSuelo.establecerColor([1, 1, 1, 1]);
+  nodoSuelo.textura = texturasEscena.terreno;
   nodoSuelo.establecerPosicion(...POSICION_SUELO);
   nodoSuelo.establecerEscala(...ESCALA_SUELO);
   raizEscena.agregarHijo(nodoSuelo);
@@ -344,39 +348,30 @@ function crearEscena(
   );
   raizEscena.agregarHijo(nodoProyectil);
 
-  // TEMPORAL PARA PRUEBAS DE COLISIÓN — GABRIEL RECUERDA REEMPLAZAR POR LOS OBSTÁCULOS DEFINITIVOS DEL ESCENARIO!!!!!
-  const posicionCuboPrueba: vec3 = [0, 1, -6];
-  const escalaCuboPrueba: vec3 = [2, 2, 2];
+  // Crea cada obstáculo visual y su caja AABB desde la misma definición
+  for (const obstaculo of OBSTACULOS_ESCENA) {
+    const nodoObstaculo = new NodoEscena(obstaculo.id, geometriaCubo);
+    nodoObstaculo.establecerColor([1, 1, 1, 1]);
+    nodoObstaculo.textura =
+      obstaculo.tipo === 'caja' ? texturasEscena.caja : texturasEscena.pared;
+    nodoObstaculo.establecerPosicion(
+      obstaculo.posicion[0],
+      obstaculo.posicion[1],
+      obstaculo.posicion[2],
+    );
+    nodoObstaculo.establecerEscala(
+      obstaculo.escala[0],
+      obstaculo.escala[1],
+      obstaculo.escala[2],
+    );
+    raizEscena.agregarHijo(nodoObstaculo);
 
-  obstaculosColisionables.push({
-    id: 'cubo_prueba',
-    caja: crearCajaDesdePosicionYEscala(posicionCuboPrueba, escalaCuboPrueba),
-    solido: true,
-  });
-
-  // Agrega el nodo visual del cubo sólido para verlo desde las tres cámaras
-  const nodoCuboPrueba = new NodoEscena('cuboPruebaColision', geometriaCubo);
-  nodoCuboPrueba.establecerColor([0.8, 0.25, 0.2, 1]);
-  nodoCuboPrueba.establecerPosicion(
-    posicionCuboPrueba[0],
-    posicionCuboPrueba[1],
-    posicionCuboPrueba[2],
-  );
-  nodoCuboPrueba.establecerEscala(
-    escalaCuboPrueba[0],
-    escalaCuboPrueba[1],
-    escalaCuboPrueba[2],
-  );
-  raizEscena.agregarHijo(nodoCuboPrueba);
-
-  // Registra un obstáculo no sólido de ejemplo para verificar que se ignora
-  const posicionArbustoEjemplo: vec3 = [3, 0.75, -6];
-  const escalaArbustoEjemplo: vec3 = [1.5, 1.5, 1.5];
-  obstaculosColisionables.push({
-    id: 'arbusto_ejemplo_no_solido',
-    caja: crearCajaDesdePosicionYEscala(posicionArbustoEjemplo, escalaArbustoEjemplo),
-    solido: false,
-  });
+    obstaculosColisionables.push({
+      id: obstaculo.id,
+      caja: crearCajaDesdePosicionYEscala(obstaculo.posicion, obstaculo.escala),
+      solido: obstaculo.solido,
+    });
+  }
 
   return { raizEscena, tanque, nodoProyectil, nodosObjetivos };
 }
@@ -504,7 +499,15 @@ function run(canvas: HTMLCanvasElement): void {
     vao: vaoObjetivo,
     numIndices: mallaObjetivo.indices.length,
   };
-  const escena = crearEscena(geometriaCubo, geometriaCañon, geometriaProyectil, geometriaObjetivo);
+  // Carga o genera las texturas de la escena 3D
+  const texturasEscena = crearTexturasEscena(gl);
+  const escena = crearEscena(
+    geometriaCubo,
+    geometriaCañon,
+    geometriaProyectil,
+    geometriaObjetivo,
+    texturasEscena,
+  );
 
   // Inicializa las matrices del grafo y ubica el proyectil en la punta del cañón
   escena.raizEscena.actualizarMatricesMundo();

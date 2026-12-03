@@ -302,3 +302,22 @@ export const RUTAS_TEXTURAS_ESCENA: RutasTexturasEscena = {
   arbusto: null,
   tanqueNeutral: null,
 };
+
+// Definición única de cada obstáculo 3D compartida entre renderizado y colisión AABB
+export interface DefinicionObstaculo {
+  id: string;
+  tipo: 'caja' | 'pared';
+  posicion: [number, number, number];
+  escala: [number, number, number];
+  solido: boolean;
+}
+
+// Lista de cajas y paredes de la escena con posiciones apoyadas sobre el suelo
+export const OBSTACULOS_ESCENA: DefinicionObstaculo[] = [
+  { id: 'caja_central', tipo: 'caja', posicion: [0, 0.75, -6], escala: [1.5, 1.5, 1.5], solido: true },
+  { id: 'caja_izquierda', tipo: 'caja', posicion: [-4, 1, -4], escala: [2, 2, 2], solido: true },
+  { id: 'caja_derecha', tipo: 'caja', posicion: [4, 0.75, -5], escala: [1.5, 1.5, 1.5], solido: true },
+  { id: 'pared_izquierda', tipo: 'pared', posicion: [-7, 1.5, -11], escala: [4, 3, 1], solido: true },
+  { id: 'pared_derecha', tipo: 'pared', posicion: [6, 1.5, -10], escala: [1, 3, 4], solido: true },
+  { id: 'pared_fondo', tipo: 'pared', posicion: [0, 1.5, -18], escala: [8, 3, 1], solido: true },
+];
