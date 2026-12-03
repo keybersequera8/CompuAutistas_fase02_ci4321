@@ -5,6 +5,8 @@ import { TipoCamara, type EstadoCamaraHUD } from './camara';
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
+  COLUMNAS_ATLAS_DIGITOS,
+  FILAS_ATLAS_DIGITOS,
   HUD_CAMARA_ALTO,
   HUD_CAMARA_ANCHO,
   HUD_CAMARA_X,
@@ -15,6 +17,10 @@ import {
   HUD_FUERZA_Y,
   HUD_MIRA_ALTO,
   HUD_MIRA_ANCHO,
+  HUD_PUNTAJE_ALTO,
+  HUD_PUNTAJE_ANCHO,
+  HUD_PUNTAJE_X,
+  HUD_PUNTAJE_Y,
 } from './constants';
 import { NodoEscena, type GeometriaNodo } from './grafoEscena';
 import { crearTexturasHUD, type TexturasHUD } from './texturas';
@@ -28,63 +34,165 @@ import {
 
 // Color blanco neutro exigido por FF v1.2 al modular texturas sin iluminación
 const COLOR_NEUTRO_HUD: Color = [1, 1, 1, 1];
+const CANTIDAD_DIGITOS_PUNTAJE = 4;
+const PUNTAJE_MAXIMO = 9999;
 
-// Construye un quad 2D unitario centrado con coordenadas UV para nodos del HUD
-function crearGeometriaQuadHUD(gl: WebGL2RenderingContext): GeometriaNodo {
-  // Vértices intercalados (x, y, z, u, v) con UV (0, 0) abajo a la izquierda
-  const vertices = new Float32Array([
-    -0.5, -0.5, 0, 0, 0,
-    0.5, -0.5, 0, 1, 0,
-    0.5, 0.5, 0, 1, 1,
-    -0.5, 0.5, 0, 0, 1,
+// Búferes compartidos de posiciones e índices para los quads 2D del HUD
+interface RecursosQuadBase {
+  bufferPosiciones: WebGLBuffer;
+  bufferIndices: WebGLBuffer;
+  numIndices: number;
+}
+
+// Malla de un dígito con VAO propio y VBO de UV dinámico
+interface MallaDigitoHUD {
+  geometria: GeometriaNodo;
+  vboUV: WebGLBuffer;
+}
+
+// Calcula las coordenadas UV de un dígito dentro de la rejilla del atlas
+function calcularUVsDigito(digito: number): Float32Array {
+  const col = digito % COLUMNAS_ATLAS_DIGITOS;
+  const fila = Math.floor(digito / COLUMNAS_ATLAS_DIGITOS);
+
+  const uMin = col / COLUMNAS_ATLAS_DIGITOS;
+  const uMax = (col + 1) / COLUMNAS_ATLAS_DIGITOS;
+  const vMin = 1 - (fila + 1) / FILAS_ATLAS_DIGITOS;
+  const vMax = 1 - fila / FILAS_ATLAS_DIGITOS;
+
+  // Ordena los UV igual que los vértices del quad unitario
+  return new Float32Array([
+    uMin, vMin,
+    uMax, vMin,
+    uMax, vMax,
+    uMin, vMax,
+  ]);
+}
+
+// Crea los búferes compartidos de posiciones e índices de un quad unitario centrado
+function crearRecursosQuadBase(gl: WebGL2RenderingContext): RecursosQuadBase {
+  const posiciones = new Float32Array([
+    -0.5, -0.5, 0,
+     0.5, -0.5, 0,
+     0.5,  0.5, 0,
+    -0.5,  0.5, 0,
   ]);
   const indices = new Uint16Array([0, 1, 2, 0, 2, 3]);
 
-  const bufferVertices = gl.createBuffer();
+  const bufferPosiciones = gl.createBuffer();
   const bufferIndices = gl.createBuffer();
+  if (!bufferPosiciones || !bufferIndices) {
+    throw new Error('No se pudieron crear los búferes base del quad HUD.');
+  }
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufferPosiciones);
+  gl.bufferData(gl.ARRAY_BUFFER, posiciones, gl.STATIC_DRAW);
+
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufferIndices);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+
+  return {
+    bufferPosiciones,
+    bufferIndices,
+    numIndices: indices.length,
+  };
+}
+
+// Construye un quad 2D unitario estático compatible con NodoEscena y FF v1.2
+function crearGeometriaQuadHUD(
+  gl: WebGL2RenderingContext,
+  base: RecursosQuadBase,
+): GeometriaNodo {
+  const uvs = new Float32Array([
+    0, 0,
+    1, 0,
+    1, 1,
+    0, 1,
+  ]);
+  const vboUV = gl.createBuffer();
   const vao = gl.createVertexArray();
-  if (!bufferVertices || !bufferIndices || !vao) {
+  if (!vboUV || !vao) {
     throw new Error('No se pudieron crear los recursos WebGL2 del quad HUD.');
   }
 
   gl.bindVertexArray(vao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, bufferVertices);
-  gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
-
-  const strideBytes = 5 * 4;
-  const offsetUvBytes = 3 * 4;
+  gl.bindBuffer(gl.ARRAY_BUFFER, base.bufferPosiciones);
   gl.enableVertexAttribArray(ATTRIB.POSITION);
-  gl.vertexAttribPointer(ATTRIB.POSITION, 3, gl.FLOAT, false, strideBytes, 0);
-  gl.enableVertexAttribArray(ATTRIB.UV);
-  gl.vertexAttribPointer(ATTRIB.UV, 2, gl.FLOAT, false, strideBytes, offsetUvBytes);
+  gl.vertexAttribPointer(ATTRIB.POSITION, 3, gl.FLOAT, false, 0, 0);
 
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufferIndices);
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vboUV);
+  gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(ATTRIB.UV);
+  gl.vertexAttribPointer(ATTRIB.UV, 2, gl.FLOAT, false, 0, 0);
+
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, base.bufferIndices);
   gl.bindVertexArray(null);
 
   return {
     vao,
-    numIndices: indices.length,
+    numIndices: base.numIndices,
     modo: gl.TRIANGLES,
     tipoIndice: gl.UNSIGNED_SHORT,
     offset: 0,
   };
 }
 
+// Crea la malla de un dígito con VAO propio y VBO dinámico para Font Mapping
+function crearMallaDigitoHUD(
+  gl: WebGL2RenderingContext,
+  base: RecursosQuadBase,
+): MallaDigitoHUD {
+  const vboUV = gl.createBuffer();
+  const vao = gl.createVertexArray();
+  if (!vboUV || !vao) {
+    throw new Error('No se pudieron crear los recursos WebGL2 del dígito HUD.');
+  }
+
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, base.bufferPosiciones);
+  gl.enableVertexAttribArray(ATTRIB.POSITION);
+  gl.vertexAttribPointer(ATTRIB.POSITION, 3, gl.FLOAT, false, 0, 0);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, vboUV);
+  gl.bufferData(gl.ARRAY_BUFFER, calcularUVsDigito(0), gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(ATTRIB.UV);
+  gl.vertexAttribPointer(ATTRIB.UV, 2, gl.FLOAT, false, 0, 0);
+
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, base.bufferIndices);
+  gl.bindVertexArray(null);
+
+  return {
+    geometria: {
+      vao,
+      numIndices: base.numIndices,
+      modo: gl.TRIANGLES,
+      tipoIndice: gl.UNSIGNED_SHORT,
+      offset: 0,
+    },
+    vboUV,
+  };
+}
+
 // InterfazHUD administra el árbol 2D, las texturas y el pase ortográfico superpuesto sobre la escena 3D
 export class InterfazHUD {
+  private gl: WebGL2RenderingContext;
   private texturas: TexturasHUD;
   private raizHUD: NodoEscena;
   private nodoCamara: NodoEscena;
   private nodoFuerza: NodoEscena;
   private nodoMira: NodoEscena;
+  private nodoContenedorPuntaje: NodoEscena;
+  private vbosUVDigitos: WebGLBuffer[];
+  private ultimoPuntaje: number = -1;
   private proyeccionOrtografica: mat4;
   private vistaIdentidad: mat4;
 
   // Inicializa las texturas, la proyección ortográfica y los nodos iniciales del HUD
   constructor(gl: WebGL2RenderingContext) {
+    this.gl = gl;
     this.texturas = crearTexturasHUD(gl);
-    const geometriaQuad = crearGeometriaQuadHUD(gl);
+    const quadBase = crearRecursosQuadBase(gl);
+    const geometriaQuad = crearGeometriaQuadHUD(gl, quadBase);
 
     this.proyeccionOrtografica = mat4.ortho(
       mat4.create(),
@@ -129,6 +237,30 @@ export class InterfazHUD {
     this.nodoFuerza.textura = this.texturas.fuerza1;
     this.raizHUD.agregarHijo(this.nodoFuerza);
 
+    // Crea el contenedor superior central del puntaje y sus cuatro dígitos
+    this.nodoContenedorPuntaje = new NodoEscena('hudPuntaje');
+    this.nodoContenedorPuntaje.establecerPosicion(
+      HUD_PUNTAJE_X + HUD_PUNTAJE_ANCHO / 2,
+      CANVAS_HEIGHT - HUD_PUNTAJE_Y - HUD_PUNTAJE_ALTO / 2,
+      0,
+    );
+    this.raizHUD.agregarHijo(this.nodoContenedorPuntaje);
+
+    this.vbosUVDigitos = [];
+    const pasoDigito = HUD_PUNTAJE_ANCHO / CANTIDAD_DIGITOS_PUNTAJE;
+    const altoDigito = HUD_PUNTAJE_ALTO;
+    const anchoDigito = Math.min(pasoDigito * 0.76, (altoDigito * 2) / 3);
+
+    for (let i = 0; i < CANTIDAD_DIGITOS_PUNTAJE; i++) {
+      const mallaDigito = crearMallaDigitoHUD(gl, quadBase);
+      const nodoDigito = new NodoEscena(`hudDigito${i}`, mallaDigito.geometria);
+      nodoDigito.establecerPosicion(-HUD_PUNTAJE_ANCHO / 2 + pasoDigito * (i + 0.5), 0, 0);
+      nodoDigito.establecerEscala(anchoDigito, altoDigito, 1);
+      nodoDigito.textura = this.texturas.atlasDigitos;
+      this.nodoContenedorPuntaje.agregarHijo(nodoDigito);
+      this.vbosUVDigitos.push(mallaDigito.vboUV);
+    }
+
     this.raizHUD.actualizarMatricesMundo();
   }
 
@@ -154,6 +286,24 @@ export class InterfazHUD {
       this.nodoFuerza.textura = this.texturas.fuerza2;
     } else {
       this.nodoFuerza.textura = this.texturas.fuerza3;
+    }
+  }
+
+  // Actualiza las coordenadas UV de los cuatro dígitos solo cuando cambia el puntaje
+  actualizarPuntaje(puntaje: number): void {
+    const entero = Number.isFinite(puntaje) ? Math.floor(puntaje) : 0;
+    const puntajeSeguro = Math.max(0, Math.min(PUNTAJE_MAXIMO, entero));
+    if (puntajeSeguro === this.ultimoPuntaje) {
+      return;
+    }
+    this.ultimoPuntaje = puntajeSeguro;
+
+    const texto = String(puntajeSeguro).padStart(CANTIDAD_DIGITOS_PUNTAJE, '0');
+    for (let i = 0; i < CANTIDAD_DIGITOS_PUNTAJE; i++) {
+      const digito = Number(texto[i]);
+      const uvs = calcularUVsDigito(digito);
+      this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.vbosUVDigitos[i]);
+      this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, uvs);
     }
   }
 

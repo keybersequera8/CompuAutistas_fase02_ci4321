@@ -446,9 +446,10 @@ function update(t: Tiempo, escena: EscenaJuego, hud: InterfazHUD): void {
   escena.nodoProyectil.actualizarMatricesMundo();
   // Actualiza la visibilidad según la cámara activa y el estado del proyectil
   actualizarVisibilidadProyectil(escena);
-  // Sincroniza el HUD con el modo de cámara actual y el nivel de fuerza
+  // Sincroniza el HUD con el modo de cámara, fuerza y puntaje actuales
   hud.actualizar(camara.obtenerEstadoHUD());
   hud.actualizarFuerza(state.fuerza);
+  hud.actualizarPuntaje(state.puntaje);
   for (let i = 0; i < objetivos.length; i++) {
     escena.nodosObjetivos[i].visible = objetivos[i].activo;
   }
@@ -520,10 +521,11 @@ function run(canvas: HTMLCanvasElement): void {
   const proyeccionPerspectiva = setupScene(ff);
   setupInput();
 
-  // Inicializa el HUD ortográfico y lo sincroniza con la cámara y fuerza iniciales
+  // Inicializa el HUD ortográfico y lo sincroniza con cámara, fuerza y puntaje iniciales
   const hud = new InterfazHUD(gl);
   hud.actualizar(camara.obtenerEstadoHUD());
   hud.actualizarFuerza(state.fuerza);
+  hud.actualizarPuntaje(state.puntaje);
 
   // Instancia el controlador de tiempo
   let tiempo: Tiempo | null = null;
