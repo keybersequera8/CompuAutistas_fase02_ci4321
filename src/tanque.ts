@@ -2,6 +2,9 @@
 
 import { vec3 } from 'gl-matrix';
 import {
+  ALTO_BASE_TANQUE,
+  ALTO_TORRETA,
+  ANCHO_BASE_TANQUE,
   ANGULO_CAÑON_INICIAL_GRADOS,
   ANGULO_CAÑON_MAX_GRADOS,
   ANGULO_CAÑON_MIN_GRADOS,
@@ -12,6 +15,7 @@ import {
   ESCALA_BASE_TANQUE,
   ESCALA_CAÑON,
   ESCALA_TORRETA,
+  LARGO_BASE_TANQUE,
   LIMITE_SUELO_X_MAX,
   LIMITE_SUELO_X_MIN,
   LIMITE_SUELO_Z_MAX,
@@ -31,6 +35,11 @@ import {
   VELOCIDAD_GIRO_TORRETA_RAD,
 } from './constants';
 import { NodoEscena, type GeometriaNodo } from './grafoEscena';
+import {
+  detectarColisionAABB,
+  type CajaAABB,
+  type ObstaculoColisionable,
+} from './colision';
 
 // Convierte un ángulo expresado en grados a radianes
 function gradosARadianes(grados: number): number {
@@ -280,5 +289,39 @@ export class Tanque {
     vec3.subtract(direccion, puntaMundo, pivoteMundo);
     vec3.normalize(direccion, direccion);
     return direccion;
+  }
+
+  // Construye y devuelve la caja AABB del tanque con semi-ancho simétrico en XZ
+  obtenerCajaAABB(): CajaAABB {
+    // Suma la altura de la base y la torreta para cubrir todo el tanque
+    const altoTotal = ALTO_BASE_TANQUE + ALTO_TORRETA;
+    // Usa el mayor semi-ancho horizontal para evitar enganches al girar junto a paredes
+    const semiAnchoXZ = Math.max(ANCHO_BASE_TANQUE, LARGO_BASE_TANQUE) / 2;
+
+    return {
+      centro: [this.x, altoTotal / 2, this.z],
+      mitadTamaño: [semiAnchoXZ, altoTotal / 2, semiAnchoXZ],
+    };
+  }
+
+  // Resuelve colisiones del tanque contra obstáculos sólidos desplazándolo y respetando los límites del suelo
+  resolverColisiones(obstaculos: readonly ObstaculoColisionable[]): void {
+    for (const obstaculo of obstaculos) {
+      // Omite los obstáculos no sólidos que no bloquean el paso
+      if (obstaculo.solido !== true) continue;
+
+      // Comprueba si la caja actual del tanque se solapa con el obstáculo
+      const [colisiona, correccion] = detectarColisionAABB(this.obtenerCajaAABB(), obstaculo.caja);
+
+      if (colisiona) {
+        // Aplica la corrección horizontal y vuelve a acotar la posición en el suelo
+        this.x = limitar(this.x + correccion[0], LIMITE_SUELO_X_MIN, LIMITE_SUELO_X_MAX);
+        this.z = limitar(this.z + correccion[2], LIMITE_SUELO_Z_MIN, LIMITE_SUELO_Z_MAX);
+
+        // Sincroniza la posición horizontal del nodo base en el grafo de escena
+        this.nodoBase.posicion[0] = this.x;
+        this.nodoBase.posicion[2] = this.z;
+      }
+    }
   }
 }
