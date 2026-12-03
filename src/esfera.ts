@@ -3,7 +3,7 @@
 
 // Estructura de datos que almacena los arreglos de vértices e índices de una malla
 export interface MallaEsfera {
-    // Posiciones (x, y , z) y normales (nx, ny, nz) intercaladas
+    // Posiciones (x, y, z), normales (nx, ny, nz) y UV (u, v) intercaladas
     vertices: Float32Array;
     // Índices de los triángulos que conforman la superficie
     indices: Uint16Array;
@@ -20,8 +20,10 @@ export function generarEsfera(
     // Arreglo temporal para guardar la conectividad de los triángulos
     const listaIndices: number[] = [];
 
-    // Recorre los anillos de latitud desde el polo norte al sur
+    // Recorre los anillos de latitud desde el polo sur al polo norte
     for (let lat = 0; lat <= latitudes; lat++) {
+        // Calcula la coordenada vertical v entre el polo sur y el polo norte
+        const v = lat / latitudes;
         // Calcula el ángulo polar phi entre -pi/2 y pi/2
         const phi = -Math.PI / 2 + (lat * Math.PI) / latitudes;
         const cosPhi = Math.cos(phi);
@@ -29,6 +31,8 @@ export function generarEsfera(
 
         // Recorre los segmentos de longitud alrededor del eje Y
         for (let lon = 0; lon <= longitudes; lon++) {
+            // Calcula la coordenada horizontal u alrededor de la esfera
+            const u = lon / longitudes;
             // Calcula el ángulo azimutal theta entre 0 y 2pi
             const theta = (lon * 2 * Math.PI) / longitudes;
             const cosTheta = Math.cos(theta);
@@ -44,8 +48,8 @@ export function generarEsfera(
             const y = radio * ny;
             const z = radio * nz;
 
-            // Agrega poisición y normal intercaladas
-            listaVertices.push(x, y, z, nx, ny, nz);
+            // Agrega posición, normal y coordenadas UV esféricas intercaladas
+            listaVertices.push(x, y, z, nx, ny, nz, u, v);
         }
     }
 

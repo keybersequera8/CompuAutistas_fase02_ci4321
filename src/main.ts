@@ -16,6 +16,7 @@ import {
   CAÑON_INDICES,
   NORMAL_OFFSET_BYTES,
   STRIDE_BYTES,
+  UV_OFFSET_BYTES,
   COLOR_PROYECTIL,
   RADIO_PROYECTIL,
   COLOR_OBJETIVO,
@@ -69,8 +70,7 @@ function createIndexBuffer(gl: WebGL2RenderingContext, data: Uint16Array): WebGL
   return buffer;
 }
 
-// Step 4. Describe how the vertex data is laid out, using FF's attribute slots.
-// No ATTRIB.COLOR: lit colors come from the material.
+// Crea y devuelve el VAO unificado con posición, normal y coordenadas UV
 function createVAO(gl: WebGL2RenderingContext, vertices: WebGLBuffer, indices: WebGLBuffer): WebGLVertexArrayObject {
   const vao = gl.createVertexArray()!;
   gl.bindVertexArray(vao);
@@ -79,6 +79,9 @@ function createVAO(gl: WebGL2RenderingContext, vertices: WebGLBuffer, indices: W
   gl.vertexAttribPointer(ATTRIB.POSITION, 3, gl.FLOAT, false, STRIDE_BYTES, 0);
   gl.enableVertexAttribArray(ATTRIB.NORMAL);
   gl.vertexAttribPointer(ATTRIB.NORMAL, 3, gl.FLOAT, false, STRIDE_BYTES, NORMAL_OFFSET_BYTES);
+  // Habilita las coordenadas UV de 2 floats en el mismo VAO unificado
+  gl.enableVertexAttribArray(ATTRIB.UV);
+  gl.vertexAttribPointer(ATTRIB.UV, 2, gl.FLOAT, false, STRIDE_BYTES, UV_OFFSET_BYTES);
   // The VAO remembers the ELEMENT_ARRAY_BUFFER bound while it is bound.
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
   gl.bindVertexArray(null);

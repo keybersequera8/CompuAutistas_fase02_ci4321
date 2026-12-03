@@ -27,39 +27,39 @@ export const COLORS: readonly (readonly [number, number, number, number])[] = [
 
 // 24 vertices (4 per face), not 8 corners. A corner is shared by 3 faces, but a vertex holds
 // only one normal. Each face needs its own normal for flat lighting, so each face gets its own 4 vertices
-/** Interleaved vertex data: x, y, z, nx, ny, nz per vertex. Half-size 0.5, counter-clockwise seen from outside. */
+// Datos intercalados por vértice (x, y, z, nx, ny, nz, u, v) con orden antihorario externo
 export const CUBE_VERTICES = new Float32Array([
-  //   x      y      z    nx  ny  nz
+  //   x      y      z    nx  ny  nz  u  v
   // +Z face (front)
-  -0.5, -0.5, 0.5, 0, 0, 1, // bottom left
-  0.5, -0.5, 0.5, 0, 0, 1, // bottom right
-  0.5, 0.5, 0.5, 0, 0, 1, // top right
-  -0.5, 0.5, 0.5, 0, 0, 1, // top left
+  -0.5, -0.5, 0.5, 0, 0, 1, 0, 0, // bottom left
+  0.5, -0.5, 0.5, 0, 0, 1, 1, 0, // bottom right
+  0.5, 0.5, 0.5, 0, 0, 1, 1, 1, // top right
+  -0.5, 0.5, 0.5, 0, 0, 1, 0, 1, // top left
   // -Z face (back)
-  0.5, -0.5, -0.5, 0, 0, -1,
-  -0.5, -0.5, -0.5, 0, 0, -1,
-  -0.5, 0.5, -0.5, 0, 0, -1,
-  0.5, 0.5, -0.5, 0, 0, -1,
+  0.5, -0.5, -0.5, 0, 0, -1, 0, 0,
+  -0.5, -0.5, -0.5, 0, 0, -1, 1, 0,
+  -0.5, 0.5, -0.5, 0, 0, -1, 1, 1,
+  0.5, 0.5, -0.5, 0, 0, -1, 0, 1,
   // +X face (right)
-  0.5, -0.5, 0.5, 1, 0, 0,
-  0.5, -0.5, -0.5, 1, 0, 0,
-  0.5, 0.5, -0.5, 1, 0, 0,
-  0.5, 0.5, 0.5, 1, 0, 0,
+  0.5, -0.5, 0.5, 1, 0, 0, 0, 0,
+  0.5, -0.5, -0.5, 1, 0, 0, 1, 0,
+  0.5, 0.5, -0.5, 1, 0, 0, 1, 1,
+  0.5, 0.5, 0.5, 1, 0, 0, 0, 1,
   // -X face (left)
-  -0.5, -0.5, -0.5, -1, 0, 0,
-  -0.5, -0.5, 0.5, -1, 0, 0,
-  -0.5, 0.5, 0.5, -1, 0, 0,
-  -0.5, 0.5, -0.5, -1, 0, 0,
+  -0.5, -0.5, -0.5, -1, 0, 0, 0, 0,
+  -0.5, -0.5, 0.5, -1, 0, 0, 1, 0,
+  -0.5, 0.5, 0.5, -1, 0, 0, 1, 1,
+  -0.5, 0.5, -0.5, -1, 0, 0, 0, 1,
   // +Y face (top)
-  -0.5, 0.5, 0.5, 0, 1, 0,
-  0.5, 0.5, 0.5, 0, 1, 0,
-  0.5, 0.5, -0.5, 0, 1, 0,
-  -0.5, 0.5, -0.5, 0, 1, 0,
+  -0.5, 0.5, 0.5, 0, 1, 0, 0, 0,
+  0.5, 0.5, 0.5, 0, 1, 0, 1, 0,
+  0.5, 0.5, -0.5, 0, 1, 0, 1, 1,
+  -0.5, 0.5, -0.5, 0, 1, 0, 0, 1,
   // -Y face (bottom)
-  -0.5, -0.5, -0.5, 0, -1, 0,
-  0.5, -0.5, -0.5, 0, -1, 0,
-  0.5, -0.5, 0.5, 0, -1, 0,
-  -0.5, -0.5, 0.5, 0, -1, 0,
+  -0.5, -0.5, -0.5, 0, -1, 0, 0, 0,
+  0.5, -0.5, -0.5, 0, -1, 0, 1, 0,
+  0.5, -0.5, 0.5, 0, -1, 0, 1, 1,
+  -0.5, -0.5, 0.5, 0, -1, 0, 0, 1,
 ]);
 
 /** Two triangles per face, 36 indices. Each face: (0, 1, 2) and (0, 2, 3), both counter-clockwise. */
@@ -81,9 +81,11 @@ for (let i = 0; i <= lados; i++) {
   let angulo = i * 2 * Math.PI / lados;
   let x = Math.cos(angulo);
   let y = Math.sin(angulo);
+  // Mapeo cilíndrico UV alrededor del tubo y de extremo a extremo
+  let u = i / lados;
 
-  verticesCañon.push(x / 2, y / 2, -0.5, x, y, 0);
-  verticesCañon.push(x / 2, y / 2, 0.5, x, y, 0);
+  verticesCañon.push(x / 2, y / 2, -0.5, x, y, 0, u, 0);
+  verticesCañon.push(x / 2, y / 2, 0.5, x, y, 0, u, 1);
 }
 
 // Hacemos los triangulos
@@ -97,8 +99,12 @@ for (let i = 0; i < lados; i++) {
 export const CAÑON_VERTICES = new Float32Array(verticesCañon);
 export const CAÑON_INDICES = new Uint16Array(indicesCañon);
 
-export const STRIDE_BYTES = 6 * 4; // 4 bytes per float (Float32)
+// Tamaño total en bytes de cada vértice (8 floats de 4 bytes)
+export const STRIDE_BYTES = 8 * 4;
+// Desplazamiento en bytes hasta la normal dentro del vértice
 export const NORMAL_OFFSET_BYTES = 3 * 4;
+// Desplazamiento en bytes hasta las coordenadas UV dentro del vértice
+export const UV_OFFSET_BYTES = 6 * 4;
 
 // Color negro en formato RGBA para renderizar el proyectil
 export const COLOR_PROYECTIL: readonly [number, number, number, number] = [0, 0, 0, 1];
