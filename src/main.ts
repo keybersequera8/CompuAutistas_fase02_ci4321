@@ -1,39 +1,56 @@
-// Rotating cube, FixedFunction (FF) version.
+// src/main.ts: ciclo principal de entrada, actualización, grafo de escena y renderizado WebGL2
 import './style.css';
-import { mat3, mat4 } from 'gl-matrix';
-import { ATTRIB, createFixedFunction, LIGHTING } from './vendor/ff/ff';
+// Importa mat4 y vec3 de gl-matrix para matrices y vectores
+import { mat4, vec3, type ReadonlyMat4 } from 'gl-matrix';
+import { ATTRIB, createFixedFunction, LIGHTING, type FixedFunction } from './vendor/ff/ff';
 import {
+  BILLBOARDS_ESCENA,
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   CLEAR_COLOR,
   CUBE_INDICES,
   CUBE_VERTICES,
-  GROUND_COLOR,
-  BARRA_ENCENDIDA,
-  BARRA_APAGADA,
-  TURRET_COLOR,
+  ESCALA_SUELO,
+  OBSTACULOS_ESCENA,
+  POSICION_SUELO,
   CAÑON_VERTICES,
   CAÑON_INDICES,
   NORMAL_OFFSET_BYTES,
   STRIDE_BYTES,
+  UV_OFFSET_BYTES,
   COLOR_PROYECTIL,
   RADIO_PROYECTIL,
   COLOR_OBJETIVO,
   RADIO_OBJETIVO,
+  PUNTOS_POR_OBJETIVO,
 } from './constants';
 
 // Importa el generador de mallas esféricas y la clase Proyectil
 import { generarEsfera } from './esfera';
 import { Proyectil } from './proyectil';
-// Importa las funciones de detección de colisiones contra suelo y esferas
-import { colisionanEsferas, colisionaConSuelo } from './colision';
-import { vec3 } from 'gl-matrix';
+// Importa las utilidades de colisión para suelo, esferas y obstáculos AABB
+import {
+  colisionanEsferas,
+  colisionaConSuelo,
+  crearCajaDesdePosicionYEscala,
+  type ObstaculoColisionable,
+} from './colision';
+// Importa el grafo de escena y la jerarquía del tanque
+import { NodoEscena, type GeometriaNodo } from './grafoEscena';
+import { Tanque } from './tanque';
+// Importa el controlador de cámaras de la escena
+import { ControladorCamara, TipoCamara } from './camara';
+// Importa la interfaz HUD 2D y el cargador de texturas de la escena
+import { InterfazHUD } from './interfazHUD';
+import { crearTexturasEscena, type TexturasEscena } from './texturas';
+// Importa la clase Skybox para dibujar el cielo envolvente de fondo
+import { Skybox } from './skybox';
+// Importa el sistema de billboards decorativos con transparencia
+import { SistemaBillboards } from './billboards';
 
 // Importa el controlador de tiempo para gestionar el ciclo del juego
 import { Tiempo } from './tiempo';
 
-type FF = ReturnType<typeof createFixedFunction>;
- 
 const MAX_DT = 0.1; // seconds
 
 // Step 1. Get the WebGL2 context.
@@ -59,8 +76,7 @@ function createIndexBuffer(gl: WebGL2RenderingContext, data: Uint16Array): WebGL
   return buffer;
 }
 
-// Step 4. Describe how the vertex data is laid out, using FF's attribute slots.
-// No ATTRIB.COLOR: lit colors come from the material.
+// Crea y devuelve el VAO unificado con posición, normal y coordenadas UV
 function createVAO(gl: WebGL2RenderingContext, vertices: WebGLBuffer, indices: WebGLBuffer): WebGLVertexArrayObject {
   const vao = gl.createVertexArray()!;
   gl.bindVertexArray(vao);
@@ -69,6 +85,9 @@ function createVAO(gl: WebGL2RenderingContext, vertices: WebGLBuffer, indices: W
   gl.vertexAttribPointer(ATTRIB.POSITION, 3, gl.FLOAT, false, STRIDE_BYTES, 0);
   gl.enableVertexAttribArray(ATTRIB.NORMAL);
   gl.vertexAttribPointer(ATTRIB.NORMAL, 3, gl.FLOAT, false, STRIDE_BYTES, NORMAL_OFFSET_BYTES);
+  // Habilita las coordenadas UV de 2 floats en el mismo VAO unificado
+  gl.enableVertexAttribArray(ATTRIB.UV);
+  gl.vertexAttribPointer(ATTRIB.UV, 2, gl.FLOAT, false, STRIDE_BYTES, UV_OFFSET_BYTES);
   // The VAO remembers the ELEMENT_ARRAY_BUFFER bound while it is bound.
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
   gl.bindVertexArray(null);
@@ -86,7 +105,7 @@ function setupState(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement): void
 }
 
 // Step 6. Scene: lighting, one directional light, camera.
-function setupScene(ff: FF): void {
+function setupScene(ff: FixedFunction): mat4 {
   ff.enable(LIGHTING);
   ff.setGlobalAmbient([0.2, 0.2, 0.2, 1]); // the FF default, set explicitly to make it visible
 
@@ -96,11 +115,12 @@ function setupScene(ff: FF): void {
   ff.setLight(0, { position: [1, 1, 0.5, 0], diffuse: [1, 1, 1, 1] });
   ff.enableLight(0);
 
-  const view = mat4.lookAt(mat4.create(), [0, 6, 21], [0, 1, -8], [0, 1, 0]);
-  ff.setViewMatrix(view);
+  // Aplica la matriz de vista inicial calculada por el controlador de cámara
+  ff.setViewMatrix(camara.obtenerMatrizVista());
   // Aspect = width / height of the drawing buffer (4:3). A wrong aspect stretches the cube.
   const projection = mat4.perspective(mat4.create(), Math.PI / 4, CANVAS_WIDTH / CANVAS_HEIGHT, 0.1, 100);
   ff.setProjectionMatrix(projection);
+  return projection;
 }
 
 // ---------------------------------------------------------------------------
@@ -111,11 +131,13 @@ function setupScene(ff: FF): void {
 // Keep the phases apart: render never changes the state, and update never calls WebGL.
 // ---------------------------------------------------------------------------
 
-// Game state: everything the simulation needs, nothing about WebGL.
-const state = {x: 0, anguloCañon: 45, movimientoX: 0, movimientoAngulo: 0, fuerza: 1};
+// Estado del juego con el nivel de fuerza y el puntaje acumulado
+const state = { fuerza: 1, puntaje: 0 };
 
 // Instancia el proyectil principal del juego para controlar su estado y posición
 const proyectil = new Proyectil();
+// Instancia el controlador encargado de gestionar los modos de cámara
+const camara = new ControladorCamara();
 
 // Representa un blanco esférico flotante con su posición y estado de visibilidad
 interface Objetivo {
@@ -132,24 +154,59 @@ const objetivos: Objetivo[] = [
   { posicion: vec3.fromValues(8, 5.0, -14.0), activo: true },
 ];
 
-// Input: the keydown listener only records presses. processInput handles them later, once per frame.
+// Lista de obstáculos colisionables usada para restringir el desplazamiento del tanque
+const obstaculosColisionables: ObstaculoColisionable[] = [];
 
-// Guardamos las flechas
-let izq = false;
-let der = false;
-let subir = false;
-let bajar = false;
+// EntradaUsuario almacena el estado activo de las teclas WASD y de las flechas.
+interface EntradaUsuario {
+  adelante: boolean;
+  atras: boolean;
+  izquierda: boolean;
+  derecha: boolean;
+  torretaIzquierda: boolean;
+  torretaDerecha: boolean;
+  subirCañon: boolean;
+  bajarCañon: boolean;
+}
+
+const entradaUsuario: EntradaUsuario = {
+  adelante: false,
+  atras: false,
+  izquierda: false,
+  derecha: false,
+  torretaIzquierda: false,
+  torretaDerecha: false,
+  subirCañon: false,
+  bajarCañon: false,
+};
+
+// Input: the keydown listener only records presses. processInput handles them later, once per frame
+
 // Guardamos la tecla R
 let rPresionada = false;
-// Registra si el jugador presionó Espacio para disparar
-let espacioPresionado = false;
+// Registra un disparo pendiente al pulsar Espacio para ejecutarlo en update
+let disparoPendiente = false;
+// Registra si el jugador presionó C para cambiar de cámara
+let cPresionada = false;
+// Registra si el jugador presionó F para ciclar la fuerza
+let fPresionada = false;
+// Registra si el jugador presionó V para cambiar el color del tanque
+let vPresionada = false;
+
+// Actualiza el estado de las teclas WASD en la entrada del usuario
+function cambiarTeclaMovimiento(e: KeyboardEvent, activo: boolean): void {
+  if (e.code === 'KeyW') entradaUsuario.adelante = activo;
+  else if (e.code === 'KeyS') entradaUsuario.atras = activo;
+  else if (e.code === 'KeyA') entradaUsuario.izquierda = activo;
+  else if (e.code === 'KeyD') entradaUsuario.derecha = activo;
+}
 
 // Vemos que flecha se esta usando
 function cambiarFlecha(e: KeyboardEvent, valor: boolean): void {
-  if (e.code === 'ArrowLeft') izq = valor;
-  else if (e.code === 'ArrowRight') der = valor;
-  else if (e.code === 'ArrowUp') subir = valor;
-  else if (e.code === 'ArrowDown') bajar = valor;
+  if (e.code === 'ArrowLeft') entradaUsuario.torretaIzquierda = valor;
+  else if (e.code === 'ArrowRight') entradaUsuario.torretaDerecha = valor;
+  else if (e.code === 'ArrowUp') entradaUsuario.subirCañon = valor;
+  else if (e.code === 'ArrowDown') entradaUsuario.bajarCañon = valor;
   else return;
 
   e.preventDefault();
@@ -157,16 +214,32 @@ function cambiarFlecha(e: KeyboardEvent, valor: boolean): void {
 
 function setupInput(): void {
   window.addEventListener('keydown', (e) => {
+    cambiarTeclaMovimiento(e, true);
     cambiarFlecha(e, true);
     // Vemos si se presiono R
     if (e.code === 'KeyR' && !e.repeat) {
       rPresionada = true;
     }
 
-    // Registra la intención de disparo al presionar la tecla Espacio sin repetición
+    // Registra un disparo pendiente al presionar Espacio sin repetición
     if (e.code === 'Space' && !e.repeat) {
-      espacioPresionado = true;
+      disparoPendiente = true;
       e.preventDefault();
+    }
+
+    // Registra la tecla C sin repetición para alternar entre cámaras
+    if (e.code === 'KeyC' && !e.repeat) {
+      cPresionada = true;
+    }
+
+    // Registra la tecla F sin repetición para ciclar la fuerza
+    if (e.code === 'KeyF' && !e.repeat) {
+      fPresionada = true;
+    }
+
+    // Registra la tecla V sin repetición para cambiar el color del tanque
+    if (e.code === 'KeyV' && !e.repeat) {
+      vPresionada = true;
     }
 
     // Cambiamos el nivel de fuerza
@@ -176,71 +249,195 @@ function setupInput(): void {
   });
 
   window.addEventListener('keyup', (e) => {
+    cambiarTeclaMovimiento(e, false);
     cambiarFlecha(e, false);
   });
 }
 
-// Vemos hacia donde se quiere mover el tanque
-function processInput(): void {
-  state.movimientoX = 0;
-  state.movimientoAngulo = 0;
+// Oculta el proyectil en reposo en primera persona para no bloquear la cámara
+function actualizarVisibilidadProyectil(escena: EscenaJuego): void {
+  const enPrimeraPersona = camara.obtenerEstadoHUD().tipo === TipoCamara.PrimeraPersona;
+  escena.nodoProyectil.visible = !(enPrimeraPersona && proyectil.estado === 'disponible');
+}
 
-  if (izq) state.movimientoX = -1;
-  if (der) state.movimientoX = 1;
-
-  if (subir) state.movimientoAngulo = 1;
-  if (bajar) state.movimientoAngulo = -1;
+// Procesa reinicio con R, cámara con C, fuerza con F y color con V
+function processInput(escena: EscenaJuego): void {
   // Reiniciamos el tanque y devuelve el proyectil al tubo con R
   if (rPresionada) {
-    state.x = 0;
-    state.anguloCañon = 45;
-    proyectil.reiniciar(state.x, state.anguloCañon);
-    // Reactiva todos los objetivos para reiniciar la partida
-    for (const objetivo of objetivos) {
-      objetivo.activo = true;
+    // Restablece fuerza, puntaje, pendientes y reinicia el tanque y sus matrices
+    state.fuerza = 1;
+    state.puntaje = 0;
+    escena.tanque.establecerFuerza(state.fuerza);
+    disparoPendiente = false;
+    fPresionada = false;
+    vPresionada = false;
+
+    escena.tanque.reiniciar();
+    escena.raizEscena.actualizarMatricesMundo();
+
+    const matrizPunta = escena.tanque.nodoPuntaCañon.matrizMundo;
+    proyectil.reiniciar(matrizPunta);
+
+    // Reactiva todos los objetivos y sus nodos visuales para la partida
+    for (let i = 0; i < objetivos.length; i++) {
+      objetivos[i].activo = true;
+      escena.nodosObjetivos[i].visible = true;
     }
+
+    // Sincroniza de inmediato cámara, nodo visual y visibilidad del proyectil
+    camara.actualizar(escena.tanque);
+    escena.nodoProyectil.establecerPosicion(
+      proyectil.posicion[0],
+      proyectil.posicion[1],
+      proyectil.posicion[2],
+    );
+    escena.nodoProyectil.actualizarMatricesMundo();
+    actualizarVisibilidadProyectil(escena);
+
     rPresionada = false;
   }
 
-  // Acciona el disparo del proyectil si se presionó Espacio y está disponible
-  if (espacioPresionado) {
-    if (proyectil.estado == 'disponible') {
-      proyectil.disparar(state.anguloCañon, state.fuerza);
-    }
-    espacioPresionado = false;
+  // Cambia a la siguiente cámara disponible si se presionó C
+  if (cPresionada) {
+    camara.siguienteCamara();
+    actualizarVisibilidadProyectil(escena);
+    cPresionada = false;
+  }
+
+  // Cicla el nivel de fuerza en orden 1, 2 y 3 al pulsar F
+  if (fPresionada) {
+    state.fuerza = state.fuerza >= 3 ? 1 : state.fuerza + 1;
+    escena.tanque.establecerFuerza(state.fuerza);
+    fPresionada = false;
+  }
+
+  // Cambia al siguiente color del tanque en la paleta al pulsar V
+  if (vPresionada) {
+    escena.tanque.siguienteColor();
+    vPresionada = false;
   }
 }
 
-// Actualiza el estado de al torreta y el proyectil en cada cuadro
-function update(t: Tiempo): void {
+// EscenaJuego agrupa los nodos del grafo de escena necesarios para actualizar y dibujar el juego
+interface EscenaJuego {
+  raizEscena: NodoEscena;
+  tanque: Tanque;
+  nodoProyectil: NodoEscena;
+  nodosObjetivos: NodoEscena[];
+}
+
+// Crea el árbol de escena inicial con el suelo, tanque, objetivos y obstáculos
+function crearEscena(
+  geometriaCubo: GeometriaNodo,
+  geometriaCañon: GeometriaNodo,
+  geometriaProyectil: GeometriaNodo,
+  geometriaObjetivo: GeometriaNodo,
+  texturasEscena: TexturasEscena,
+): EscenaJuego {
+  const raizEscena = new NodoEscena('raizEscena');
+
+  const nodoSuelo = new NodoEscena('suelo', geometriaCubo);
+  // Usa material blanco para mostrar los colores reales de la textura iluminada
+  nodoSuelo.establecerColor([1, 1, 1, 1]);
+  nodoSuelo.textura = texturasEscena.terreno;
+  nodoSuelo.establecerPosicion(...POSICION_SUELO);
+  nodoSuelo.establecerEscala(...ESCALA_SUELO);
+  raizEscena.agregarHijo(nodoSuelo);
+
+  const tanque = new Tanque(geometriaCubo, geometriaCañon, texturasEscena.tanqueNeutral);
+  raizEscena.agregarHijo(tanque.nodoBase);
+
+  const nodosObjetivos: NodoEscena[] = [];
+  for (let i = 0; i < objetivos.length; i++) {
+    const objetivo = objetivos[i];
+    const nodoObjetivo = new NodoEscena(`objetivo${i + 1}`, geometriaObjetivo);
+    nodoObjetivo.establecerColor(COLOR_OBJETIVO);
+    nodoObjetivo.establecerPosicion(objetivo.posicion[0], objetivo.posicion[1], objetivo.posicion[2]);
+    nodoObjetivo.visible = objetivo.activo;
+    nodosObjetivos.push(nodoObjetivo);
+    raizEscena.agregarHijo(nodoObjetivo);
+  }
+
+  const nodoProyectil = new NodoEscena('proyectil', geometriaProyectil);
+  nodoProyectil.establecerColor(COLOR_PROYECTIL);
+  nodoProyectil.establecerPosicion(
+    proyectil.posicion[0],
+    proyectil.posicion[1],
+    proyectil.posicion[2],
+  );
+  raizEscena.agregarHijo(nodoProyectil);
+
+  // Crea cada obstáculo visual y su caja AABB desde la misma definición
+  for (const obstaculo of OBSTACULOS_ESCENA) {
+    const nodoObstaculo = new NodoEscena(obstaculo.id, geometriaCubo);
+    nodoObstaculo.establecerColor([1, 1, 1, 1]);
+    nodoObstaculo.textura =
+      obstaculo.tipo === 'caja' ? texturasEscena.caja : texturasEscena.pared;
+    nodoObstaculo.establecerPosicion(
+      obstaculo.posicion[0],
+      obstaculo.posicion[1],
+      obstaculo.posicion[2],
+    );
+    nodoObstaculo.establecerEscala(
+      obstaculo.escala[0],
+      obstaculo.escala[1],
+      obstaculo.escala[2],
+    );
+    raizEscena.agregarHijo(nodoObstaculo);
+
+    obstaculosColisionables.push({
+      id: obstaculo.id,
+      caja: crearCajaDesdePosicionYEscala(obstaculo.posicion, obstaculo.escala),
+      solido: obstaculo.solido,
+    });
+  }
+
+  return { raizEscena, tanque, nodoProyectil, nodosObjetivos };
+}
+
+// Actualiza tanque, cañón, proyectil, objetivos, billboards, HUD y matrices del grafo
+function update(
+  t: Tiempo,
+  escena: EscenaJuego,
+  hud: InterfazHUD,
+  billboards: SistemaBillboards,
+): void {
   // Extrae el delta de tiempo en segundos para los cálculos cinemáticos
   const dt = t.delta;
 
-  // Movemos el tanque
-  if (state.movimientoX < 0) state.x -= 5 * dt;
-  if (state.movimientoX > 0) state.x += 5 * dt;
+  escena.tanque.actualizarMovimiento(entradaUsuario, dt);
+  // Resuelve colisiones del tanque contra obstáculos sólidos antes de actualizar matrices
+  escena.tanque.resolverColisiones(obstaculosColisionables);
+  escena.tanque.actualizarTorreta(entradaUsuario, dt);
+  escena.tanque.actualizarCañon(entradaUsuario, dt);
+  escena.tanque.establecerFuerza(state.fuerza);
 
-  if (state.x < -10) state.x = -10;
-  if (state.x > 10) state.x = 10;
+  // Actualiza matrices del grafo en CPU antes de consultar la punta del cañón
+  escena.raizEscena.actualizarMatricesMundo();
+  // Calcula la nueva matriz de vista en CPU con el tanque actualizado
+  camara.actualizar(escena.tanque);
+  billboards.actualizar(camara.obtenerPosicionOjo());
+  const matrizPunta = escena.tanque.nodoPuntaCañon.matrizMundo;
 
-  // Movemos el cañon
-  if (state.movimientoAngulo > 0) state.anguloCañon += 40 * dt;
-  if (state.movimientoAngulo < 0) state.anguloCañon -= 40 * dt;
+  // Ejecuta el disparo pendiente con la matriz de mundo exacta de este cuadro
+  if (disparoPendiente) {
+    if (proyectil.estado === 'disponible') {
+      proyectil.disparar(matrizPunta, state.fuerza);
+    }
+    disparoPendiente = false;
+  }
 
-  if (state.anguloCañon < 5) state.anguloCañon = 5;
-  if (state.anguloCañon > 90) state.anguloCañon = 90;
-
-  // Sincroniza la posición del proyectil con al punta del cańón en reposo
-  proyectil.actualizarEnReposo(state.x, state.anguloCañon);
+  // Sincroniza la posición del proyectil con la punta del cañón en reposo
+  proyectil.actualizarEnReposo(matrizPunta);
 
   // Actualiza la trayectoria parabólica del proyectil si se encuentra en vuelo
   proyectil.actualizar(t);
 
   // Evalúa colisiones únicamente cuando el proyectil está volando en la escena
   if (proyectil.estado === 'en_vuelo') {
-    // Recarga el proyectil en la punta del cańón si golpea el suelo
+    // Recarga el proyectil en la punta del cañón si golpea el suelo
     if (colisionaConSuelo(proyectil.posicion)) {
-      proyectil.reiniciar(state.x, state.anguloCañon);
+      proyectil.reiniciar(matrizPunta);
     } else {
       // Verifica si el proyectil alcanza alguno de los tres objetivos activos
       for (const objetivo of objetivos) {
@@ -253,173 +450,51 @@ function update(t: Tiempo): void {
             RADIO_OBJETIVO
           )
         ) {
-          // Oculta el objetivo alcanza y recarga el proyectil
+          // Oculta el objetivo alcanzado, suma puntaje y recarga el proyectil
           objetivo.activo = false;
-          proyectil.reiniciar(state.x, state.anguloCañon);
+          state.puntaje += PUNTOS_POR_OBJETIVO;
+          proyectil.reiniciar(matrizPunta);
           break;
         }
       }
     }
   }
+
+  // Sincroniza el nodo del proyectil en este cuadro para evitar desfase visual
+  escena.nodoProyectil.establecerPosicion(
+    proyectil.posicion[0],
+    proyectil.posicion[1],
+    proyectil.posicion[2],
+  );
+  escena.nodoProyectil.actualizarMatricesMundo();
+  // Actualiza la visibilidad según la cámara activa y el estado del proyectil
+  actualizarVisibilidadProyectil(escena);
+  // Sincroniza el HUD con el modo de cámara, fuerza y puntaje actuales
+  hud.actualizar(camara.obtenerEstadoHUD());
+  hud.actualizarFuerza(state.fuerza);
+  hud.actualizarPuntaje(state.puntaje);
+  for (let i = 0; i < objetivos.length; i++) {
+    escena.nodosObjetivos[i].visible = objetivos[i].activo;
+  }
 }
 
-// Usamos estas matrices para colocar las figuras
-const model = mat4.create();
-const normalMatrix = mat3.create();
-
+// Limpia los buffers y dibuja el skybox, la escena 3D, los billboards y el HUD
 function render(
-  gl: WebGL2RenderingContext, 
-  ff: FF, 
-  vao: WebGLVertexArrayObject, 
-  vaoCañon: WebGLVertexArrayObject,
-  vaoProyectil: WebGLVertexArrayObject,
-  numIndicesProyectil: number,
-  vaoObjetivo: WebGLVertexArrayObject,
-  numIndicesObjetivo: number
+  gl: WebGL2RenderingContext,
+  ff: FixedFunction,
+  skybox: Skybox,
+  raizEscena: NodoEscena,
+  billboards: SistemaBillboards,
+  hud: InterfazHUD,
+  proyeccionPerspectiva: ReadonlyMat4,
 ): void {
-  
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.bindVertexArray(vao);
-
-  // Le ponemos el color al tanque
-  ff.setMaterial({
-    ambient: TURRET_COLOR,
-    diffuse: TURRET_COLOR
-  });
-
-  // Hacemos la base del tanque con el cubo
-  const altoBase = 0.65;
-
-  mat4.identity(model);
-  mat4.translate(model, model, [state.x, altoBase / 2, 0]);
-  mat4.scale(model, model, [1.6, altoBase, 1.2]);
-
-  mat3.normalFromMat4(normalMatrix, model);
-  ff.setModelMatrix(model);
-  ff.setNormalMatrix(normalMatrix);
-
-  ff.drawElements(gl.TRIANGLES, CUBE_INDICES.length, gl.UNSIGNED_SHORT, 0);
-
-  // Hacemos la parte de arriba con otro cubo
-  const altoArriba = 0.45;
-
-  mat4.identity(model);
-  mat4.translate(model, model, [state.x, altoBase + altoArriba / 2, 0]);
-  mat4.scale(model, model, [0.9, altoArriba, 0.9]);
-
-  mat3.normalFromMat4(normalMatrix, model);
-  ff.setModelMatrix(model);
-  ff.setNormalMatrix(normalMatrix);
-
-  ff.drawElements(gl.TRIANGLES, CUBE_INDICES.length, gl.UNSIGNED_SHORT, 0);
-
-  // Hacemos el cañon con el cilindro
-  
-  mat4.identity(model);
-  mat4.translate(model, model, [state.x, 0.93, -0.3]);
-  mat4.rotateX(model, model, state.anguloCañon * Math.PI / 180);
-  mat4.translate(model, model, [0, 0, -0.65]);
-  mat4.scale(model, model, [0.3, 0.3, 1.3]);
-
-  mat3.normalFromMat4(normalMatrix, model);
-  ff.setModelMatrix(model);
-  ff.setNormalMatrix(normalMatrix);
-
-  gl.bindVertexArray(vaoCañon);
-  ff.drawElements(gl.TRIANGLES, CAÑON_INDICES.length, gl.UNSIGNED_SHORT, 0);
-  
-  // Hacemos las 3 barras del tanque
-  gl.bindVertexArray(vao);
-
-  let barra = 1;
-  let y = 0.17;
-
-  while (barra <= 3) {
-    let color = BARRA_APAGADA;
-
-    if (barra <= state.fuerza) {
-      color = BARRA_ENCENDIDA;
-    }
-
-    mat4.identity(model);
-    mat4.translate(model, model, [state.x, y, 0.62]);
-    mat4.scale(model, model, [0.65, 0.1, 0.1]);
-
-    mat3.normalFromMat4(normalMatrix, model);
-    ff.setModelMatrix(model);
-    ff.setNormalMatrix(normalMatrix);
-
-    ff.setMaterial({
-      ambient: color,
-      diffuse: color
-    });
-
-    ff.drawElements(gl.TRIANGLES, CUBE_INDICES.length, gl.UNSIGNED_SHORT, 0);
-
-    barra = barra + 1;
-    y = y + 0.16;
-  }
-
-  // Creamos el suelo con el cubo
-  const ancho = 24;
-  const alto = 0.2;
-  const largo = 100;
-
-  mat4.identity(model);
-  mat4.translate(model, model, [0, -0.1, -4]);
-  mat4.scale(model, model, [ancho, alto, largo]);
-
-  // Calculamos las normales y actualizamos las matrices
-  mat3.normalFromMat4(normalMatrix, model);
-  ff.setModelMatrix(model);
-  ff.setNormalMatrix(normalMatrix);
-
-  // Le ponemos el color marron y dibujamos el suelo
-  ff.setMaterial({
-    ambient: GROUND_COLOR,
-    diffuse: GROUND_COLOR
-  });
-
-  gl.bindVertexArray(vao);
-  
-  ff.drawElements(gl.TRIANGLES, CUBE_INDICES.length, gl.UNSIGNED_SHORT, 0);
-
-  // Posiciona la matriz de modelo en las coordenadas actuales del proyectil
-  mat4.identity(model);
-  mat4.translate(model, model, proyectil.posicion);
-
-  // Calcula la matriz normal y actualiza las matrices en el pipeline gráfico
-  mat3.normalFromMat4(normalMatrix, model);
-  ff.setModelMatrix(model);
-  ff.setNormalMatrix(normalMatrix);
-
-  // Asigna el color negro al proyectil y dibuja su malla esférica
-  ff.setMaterial({
-    ambient: COLOR_PROYECTIL,
-    diffuse: COLOR_PROYECTIL,
-  });
-
-  gl.bindVertexArray(vaoProyectil);
-  ff.drawElements(gl.TRIANGLES, numIndicesProyectil, gl.UNSIGNED_SHORT, 0);
-
-  // Asigna el color anaranjado rojizo y dibuja los objetivos activos
-  ff.setMaterial({
-    ambient: COLOR_OBJETIVO,
-    diffuse: COLOR_OBJETIVO,
-  });
-  gl.bindVertexArray(vaoObjetivo);
-
-  for (const objetivo of objetivos) {
-    // Omite el dibujado si el objetivo ya fue impactado por el proyectil
-    if (!objetivo.activo) continue;
-
-    mat4.identity(model);
-    mat4.translate(model, model, objetivo.posicion);
-    mat3.normalFromMat4(normalMatrix, model);
-    ff.setModelMatrix(model);
-    ff.setNormalMatrix(normalMatrix);
-    ff.drawElements(gl.TRIANGLES, numIndicesObjetivo, gl.UNSIGNED_SHORT, 0);
-  }
+  const matrizVista = camara.obtenerMatrizVista();
+  ff.setProjectionMatrix(proyeccionPerspectiva);
+  skybox.dibujar(gl, ff, matrizVista);
+  raizEscena.renderizar(gl, ff);
+  billboards.renderizar(gl, ff);
+  hud.renderizar(gl, ff, proyeccionPerspectiva);
 }
 
 function run(canvas: HTMLCanvasElement): void {
@@ -443,12 +518,55 @@ function run(canvas: HTMLCanvasElement): void {
   const indicesObjetivo = createIndexBuffer(gl, mallaObjetivo.indices);
   const vaoObjetivo = createVAO(gl, verticesObjetivo, indicesObjetivo);
 
-  // Posiciona el proyectil en la punta del cańón antes del primer cuadro
-  proyectil.actualizarEnReposo(state.x, state.anguloCañon);
+  // Construye los descriptores de geometría y arma el grafo de escena.
+  const geometriaCubo: GeometriaNodo = { vao, numIndices: CUBE_INDICES.length };
+  const geometriaCañon: GeometriaNodo = { vao: vaoCañon, numIndices: CAÑON_INDICES.length };
+  const geometriaProyectil: GeometriaNodo = {
+    vao: vaoProyectil,
+    numIndices: mallaProyectil.indices.length,
+  };
+  const geometriaObjetivo: GeometriaNodo = {
+    vao: vaoObjetivo,
+    numIndices: mallaObjetivo.indices.length,
+  };
+  // Carga o genera las texturas de la escena 3D
+  const texturasEscena = crearTexturasEscena(gl);
+  // Crea el skybox envolvente usando la textura de cielo cargada
+  const skybox = new Skybox(gl, texturasEscena.skybox);
+  // Crea los billboards de arbustos sin agregarlos a las colisiones
+  const billboards = new SistemaBillboards(gl, BILLBOARDS_ESCENA, texturasEscena.arbusto);
+  const escena = crearEscena(
+    geometriaCubo,
+    geometriaCañon,
+    geometriaProyectil,
+    geometriaObjetivo,
+    texturasEscena,
+  );
+
+  // Inicializa las matrices del grafo y ubica el proyectil en la punta del cañón
+  escena.raizEscena.actualizarMatricesMundo();
+  // Sincroniza la cámara inicial tras el primer cálculo de matrices de mundo
+  camara.actualizar(escena.tanque);
+  billboards.actualizar(camara.obtenerPosicionOjo());
+  proyectil.actualizarEnReposo(escena.tanque.nodoPuntaCañon.matrizMundo);
+  escena.nodoProyectil.establecerPosicion(
+    proyectil.posicion[0],
+    proyectil.posicion[1],
+    proyectil.posicion[2],
+  );
+  escena.nodoProyectil.actualizarMatricesMundo();
+  // Sincroniza la visibilidad inicial del proyectil según la cámara activa
+  actualizarVisibilidadProyectil(escena);
 
   setupState(gl, canvas);
-  setupScene(ff);
+  const proyeccionPerspectiva = setupScene(ff);
   setupInput();
+
+  // Inicializa el HUD ortográfico y lo sincroniza con cámara, fuerza y puntaje iniciales
+  const hud = new InterfazHUD(gl);
+  hud.actualizar(camara.obtenerEstadoHUD());
+  hud.actualizarFuerza(state.fuerza);
+  hud.actualizarPuntaje(state.puntaje);
 
   // Instancia el controlador de tiempo
   let tiempo: Tiempo | null = null;
@@ -460,10 +578,10 @@ function run(canvas: HTMLCanvasElement): void {
     } else {
       tiempo.actualizar(now, MAX_DT);
     }
-    
-    processInput();
-    update(tiempo);
-    render(gl, ff, vao, vaoCañon, vaoProyectil, mallaProyectil.indices.length, vaoObjetivo, mallaObjetivo.indices.length);
+
+    processInput(escena);
+    update(tiempo, escena, hud, billboards);
+    render(gl, ff, skybox, escena.raizEscena, billboards, hud, proyeccionPerspectiva);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
