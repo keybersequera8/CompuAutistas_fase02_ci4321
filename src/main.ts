@@ -19,6 +19,7 @@ import {
   RADIO_PROYECTIL,
   COLOR_OBJETIVO,
   RADIO_OBJETIVO,
+  PUNTOS_POR_OBJETIVO,
 } from './constants';
 
 // Importa el generador de mallas esféricas y la clase Proyectil
@@ -117,8 +118,8 @@ function setupScene(ff: FixedFunction): void {
 // Keep the phases apart: render never changes the state, and update never calls WebGL.
 // ---------------------------------------------------------------------------
 
-// Game state: everything the simulation needs, nothing about WebGL.
-const state = { fuerza: 1 };
+// Estado del juego con el nivel de fuerza y el puntaje acumulado
+const state = { fuerza: 1, puntaje: 0 };
 
 // Instancia el proyectil principal del juego para controlar su estado y posición
 const proyectil = new Proyectil();
@@ -243,8 +244,9 @@ function actualizarVisibilidadProyectil(escena: EscenaJuego): void {
 function processInput(escena: EscenaJuego): void {
   // Reiniciamos el tanque y devuelve el proyectil al tubo con R
   if (rPresionada) {
-    // Restablece fuerza, limpia pendientes y reinicia el tanque y sus matrices
+    // Restablece fuerza, puntaje, pendientes y reinicia el tanque y sus matrices
     state.fuerza = 1;
+    state.puntaje = 0;
     escena.tanque.establecerFuerza(state.fuerza);
     disparoPendiente = false;
     fPresionada = false;
@@ -421,8 +423,9 @@ function update(t: Tiempo, escena: EscenaJuego): void {
             RADIO_OBJETIVO
           )
         ) {
-          // Oculta el objetivo alcanzado y recarga el proyectil
+          // Oculta el objetivo alcanzado, suma puntaje y recarga el proyectil
           objetivo.activo = false;
+          state.puntaje += PUNTOS_POR_OBJETIVO;
           proyectil.reiniciar(matrizPunta);
           break;
         }

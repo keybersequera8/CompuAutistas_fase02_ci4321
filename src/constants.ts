@@ -210,3 +210,61 @@ export const VECTOR_UP_CAMARA_CENITAL: readonly [number, number, number] = [0, 0
 
 // Distancia hacia adelante usada para calcular el punto de mira en primera persona
 export const DISTANCIA_MIRA_PRIMERA_PERSONA: number = 10;
+
+// Puntos otorgados al jugador por cada objetivo esférico derribado
+export const PUNTOS_POR_OBJETIVO: number = 100;
+
+// Margen exterior en píxeles para los bloques superiores del HUD
+export const HUD_MARGEN_PX: number = 20;
+
+// Dimensiones y posición en píxeles del indicador de cámara arriba a la izquierda
+export const HUD_CAMARA_ANCHO: number = 160;
+export const HUD_CAMARA_ALTO: number = 56;
+export const HUD_CAMARA_X: number = HUD_MARGEN_PX;
+export const HUD_CAMARA_Y: number = HUD_MARGEN_PX;
+
+// Dimensiones y posición en píxeles del bloque de puntaje arriba al centro
+export const HUD_PUNTAJE_ANCHO: number = 200;
+export const HUD_PUNTAJE_ALTO: number = 56;
+export const HUD_PUNTAJE_X: number = (CANVAS_WIDTH - HUD_PUNTAJE_ANCHO) / 2;
+export const HUD_PUNTAJE_Y: number = HUD_MARGEN_PX;
+
+// Dimensiones y posición en píxeles del indicador de fuerza arriba a la derecha
+export const HUD_FUERZA_ANCHO: number = 160;
+export const HUD_FUERZA_ALTO: number = 56;
+export const HUD_FUERZA_X: number = CANVAS_WIDTH - HUD_FUERZA_ANCHO - HUD_MARGEN_PX;
+export const HUD_FUERZA_Y: number = HUD_MARGEN_PX;
+
+// Dimensiones y posición en píxeles de la mira centrada en pantalla
+export const HUD_MIRA_ANCHO: number = 48;
+export const HUD_MIRA_ALTO: number = 48;
+export const HUD_MIRA_X: number = (CANVAS_WIDTH - HUD_MIRA_ANCHO) / 2;
+export const HUD_MIRA_Y: number = (CANVAS_HEIGHT - HUD_MIRA_ALTO) / 2;
+
+// Cantidad de columnas y filas del atlas horizontal de dígitos del HUD
+export const COLUMNAS_ATLAS_DIGITOS: number = 10;
+export const FILAS_ATLAS_DIGITOS: number = 1;
+
+// Rutas de imagen opcionales para las texturas de los elementos del HUD
+export interface RutasTexturasHUD {
+  camaraTercera: string | null;
+  camaraCenital: string | null;
+  camaraPrimera: string | null;
+  atlasDigitos: string | null;
+  fuerza1: string | null;
+  fuerza2: string | null;
+  fuerza3: string | null;
+  mira: string | null;
+}
+
+// Mapa de rutas de texturas del HUD inicializado sin archivos asignados
+export const RUTAS_TEXTURAS_HUD: RutasTexturasHUD = {
+  camaraTercera: null,
+  camaraCenital: null,
+  camaraPrimera: null,
+  atlasDigitos: null,
+  fuerza1: null,
+  fuerza2: null,
+  fuerza3: null,
+  mira: null,
+};
