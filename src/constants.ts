@@ -1,4 +1,4 @@
-// src/ constants.ts: constates de geometría, colores y físicas del juego
+// src/constants.ts: constantes de geometría, colores, tanque, cámara, HUD y física del juego.
 // Usado por el ciclo principal y generadores para crear las primitivas 3D de la escena
 
 // Color del cielo 
@@ -183,6 +183,9 @@ export const VELOCIDAD_DESPLAZAMIENTO_TANQUE: number = 5;
 export const VELOCIDAD_GIRO_TANQUE_RAD: number = Math.PI / 2;
 export const VELOCIDAD_GIRO_TORRETA_RAD: number = Math.PI / 2;
 export const VELOCIDAD_ELEVACION_CAÑON_GRADOS: number = 40;
+// Velocidad angular de elevación del cañón en radianes por segundo
+export const VELOCIDAD_ELEVACION_CAÑON_RAD: number =
+  (VELOCIDAD_ELEVACION_CAÑON_GRADOS * Math.PI) / 180;
 
 // Margen de seguridad y límites permitidos del suelo en X y Z
 export const MARGEN_BORDE_SUELO: number = 2;
@@ -195,6 +198,11 @@ export const LIMITE_SUELO_Z_MAX: number = POSICION_SUELO[2] + LARGO_SUELO / 2 - 
 export const ANGULO_CAÑON_INICIAL_GRADOS: number = 45;
 export const ANGULO_CAÑON_MIN_GRADOS: number = 5;
 export const ANGULO_CAÑON_MAX_GRADOS: number = 90;
+
+// Ángulos inicial, mínimo y máximo de elevación del cañón en radianes
+export const ANGULO_CAÑON_INICIAL_RAD: number = (ANGULO_CAÑON_INICIAL_GRADOS * Math.PI) / 180;
+export const ANGULO_CAÑON_MIN_RAD: number = (ANGULO_CAÑON_MIN_GRADOS * Math.PI) / 180;
+export const ANGULO_CAÑON_MAX_RAD: number = (ANGULO_CAÑON_MAX_GRADOS * Math.PI) / 180;
 
 // Posición local de la cámara en tercera persona detrás y arriba de nodoBase
 export const OFFSET_OJO_TERCERA_PERSONA: readonly [number, number, number] = [0, 4, 10];
