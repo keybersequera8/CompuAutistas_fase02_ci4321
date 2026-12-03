@@ -27,8 +27,8 @@ import {
   OFFSET_PIVOTE_CAÑON,
   OFFSET_PIVOTE_TORRETA,
   OFFSET_PUNTA_CAÑON,
+  PALETA_COLORES_TANQUE,
   PASO_Y_BARRA_FUERZA,
-  TURRET_COLOR,
   VELOCIDAD_DESPLAZAMIENTO_TANQUE,
   VELOCIDAD_ELEVACION_CAÑON_GRADOS,
   VELOCIDAD_GIRO_TANQUE_RAD,
@@ -95,13 +95,18 @@ export class Tanque {
   anguloTorreta: number;
   anguloCañon: number;
   fuerza: number;
+  indiceColor: number;
 
-  // Construye el subárbol Base -> Torreta -> Cañón con sus mallas, pivotes y estado inicial
-  constructor(geometriaCubo: GeometriaNodo, geometriaCañon: GeometriaNodo) {
+  // Construye el subárbol del tanque aplicando textura neutral y color inicial
+  constructor(
+    geometriaCubo: GeometriaNodo,
+    geometriaCañon: GeometriaNodo,
+    texturaTanque: WebGLTexture,
+  ) {
     this.nodoBase = new NodoEscena('nodoBase');
 
     this.mallaBase = new NodoEscena('mallaBase', geometriaCubo);
-    this.mallaBase.establecerColor(TURRET_COLOR);
+    this.mallaBase.textura = texturaTanque;
     this.mallaBase.establecerPosicion(...OFFSET_MALLA_BASE_TANQUE);
     this.mallaBase.establecerEscala(...ESCALA_BASE_TANQUE);
     this.nodoBase.agregarHijo(this.mallaBase);
@@ -121,7 +126,7 @@ export class Tanque {
     this.nodoBase.agregarHijo(this.nodoTorreta);
 
     this.mallaTorreta = new NodoEscena('mallaTorreta', geometriaCubo);
-    this.mallaTorreta.establecerColor(TURRET_COLOR);
+    this.mallaTorreta.textura = texturaTanque;
     this.mallaTorreta.establecerPosicion(...OFFSET_MALLA_TORRETA);
     this.mallaTorreta.establecerEscala(...ESCALA_TORRETA);
     this.nodoTorreta.agregarHijo(this.mallaTorreta);
@@ -131,7 +136,7 @@ export class Tanque {
     this.nodoTorreta.agregarHijo(this.nodoPivoteCañon);
 
     this.mallaCañon = new NodoEscena('mallaCañon', geometriaCañon);
-    this.mallaCañon.establecerColor(TURRET_COLOR);
+    this.mallaCañon.textura = texturaTanque;
     this.mallaCañon.establecerPosicion(...OFFSET_MALLA_CAÑON);
     this.mallaCañon.establecerEscala(...ESCALA_CAÑON);
     this.nodoPivoteCañon.agregarHijo(this.mallaCañon);
@@ -146,9 +151,25 @@ export class Tanque {
     this.anguloTorreta = 0;
     this.anguloCañon = ANGULO_CAÑON_INICIAL_RAD;
     this.fuerza = 1;
+    this.indiceColor = 0;
 
     this.sincronizarTransformaciones();
+    this.aplicarColorActual();
     this.establecerFuerza(this.fuerza);
+  }
+
+  // Aplica el color activo de la paleta a las tres mallas principales
+  private aplicarColorActual(): void {
+    const color = PALETA_COLORES_TANQUE[this.indiceColor];
+    this.mallaBase.establecerColor(color);
+    this.mallaTorreta.establecerColor(color);
+    this.mallaCañon.establecerColor(color);
+  }
+
+  // Cambia cíclicamente al siguiente color de la paleta en las mallas principales
+  siguienteColor(): void {
+    this.indiceColor = (this.indiceColor + 1) % PALETA_COLORES_TANQUE.length;
+    this.aplicarColorActual();
   }
 
   // Aplica la posición y rotaciones actuales sobre los nodos jerárquicos del tanque
@@ -261,14 +282,16 @@ export class Tanque {
     }
   }
 
-  // Restablece la posición, los ángulos y la fuerza inicial del tanque
+  // Restablece la posición, los ángulos, el color y la fuerza inicial del tanque
   reiniciar(): void {
     this.x = 0;
     this.z = 0;
     this.anguloBase = 0;
     this.anguloTorreta = 0;
     this.anguloCañon = ANGULO_CAÑON_INICIAL_RAD;
+    this.indiceColor = 0;
     this.sincronizarTransformaciones();
+    this.aplicarColorActual();
     this.establecerFuerza(1);
   }
 

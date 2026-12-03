@@ -330,7 +330,7 @@ function crearEscena(
   nodoSuelo.establecerEscala(...ESCALA_SUELO);
   raizEscena.agregarHijo(nodoSuelo);
 
-  const tanque = new Tanque(geometriaCubo, geometriaCañon);
+  const tanque = new Tanque(geometriaCubo, geometriaCañon, texturasEscena.tanqueNeutral);
   raizEscena.agregarHijo(tanque.nodoBase);
 
   const nodosObjetivos: NodoEscena[] = [];

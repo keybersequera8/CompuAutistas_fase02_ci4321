@@ -10,6 +10,15 @@ export const GROUND_COLOR: readonly [number, number, number, number] = [0.55, 0.
 // Color gris oscuro de la torreta
 export const TURRET_COLOR: readonly [number, number, number, number] = [0.25, 0.25, 0.25, 1];
 
+// Paleta de colores RGBA para modular la textura neutral del tanque
+export const PALETA_COLORES_TANQUE: readonly (readonly [number, number, number, number])[] = [
+  [0.65, 0.68, 0.72, 1], // gris acero
+  [0.35, 0.55, 0.28, 1], // verde militar
+  [0.25, 0.48, 0.78, 1], // azul táctico
+  [0.78, 0.22, 0.22, 1], // rojo carmesí
+  [0.85, 0.72, 0.42, 1], // arena dorado
+];
+
 // Colores de las barras de fuerza
 export const BARRA_ENCENDIDA: readonly [number, number, number, number] = [0.1, 0.95, 0.2, 1];
 export const BARRA_APAGADA: readonly [number, number, number, number] = [0.02, 0.2, 0.06, 1];
