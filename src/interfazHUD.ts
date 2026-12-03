@@ -9,6 +9,10 @@ import {
   HUD_CAMARA_ANCHO,
   HUD_CAMARA_X,
   HUD_CAMARA_Y,
+  HUD_FUERZA_ALTO,
+  HUD_FUERZA_ANCHO,
+  HUD_FUERZA_X,
+  HUD_FUERZA_Y,
   HUD_MIRA_ALTO,
   HUD_MIRA_ANCHO,
 } from './constants';
@@ -72,6 +76,7 @@ export class InterfazHUD {
   private texturas: TexturasHUD;
   private raizHUD: NodoEscena;
   private nodoCamara: NodoEscena;
+  private nodoFuerza: NodoEscena;
   private nodoMira: NodoEscena;
   private proyeccionOrtografica: mat4;
   private vistaIdentidad: mat4;
@@ -113,6 +118,17 @@ export class InterfazHUD {
     this.nodoMira.visible = false;
     this.raizHUD.agregarHijo(this.nodoMira);
 
+    // Posiciona el indicador de fuerza en la esquina superior derecha
+    this.nodoFuerza = new NodoEscena('hudFuerza', geometriaQuad);
+    this.nodoFuerza.establecerPosicion(
+      HUD_FUERZA_X + HUD_FUERZA_ANCHO / 2,
+      CANVAS_HEIGHT - HUD_FUERZA_Y - HUD_FUERZA_ALTO / 2,
+      0,
+    );
+    this.nodoFuerza.establecerEscala(HUD_FUERZA_ANCHO, HUD_FUERZA_ALTO, 1);
+    this.nodoFuerza.textura = this.texturas.fuerza1;
+    this.raizHUD.agregarHijo(this.nodoFuerza);
+
     this.raizHUD.actualizarMatricesMundo();
   }
 
@@ -128,6 +144,17 @@ export class InterfazHUD {
 
     this.nodoMira.visible = estadoCamara.mostrarMira;
     this.raizHUD.actualizarMatricesMundo();
+  }
+
+  // Actualiza la textura del indicador de fuerza según el nivel con respaldo seguro
+  actualizarFuerza(nivel: number): void {
+    if (nivel <= 1) {
+      this.nodoFuerza.textura = this.texturas.fuerza1;
+    } else if (nivel === 2) {
+      this.nodoFuerza.textura = this.texturas.fuerza2;
+    } else {
+      this.nodoFuerza.textura = this.texturas.fuerza3;
+    }
   }
 
   // Dibuja el HUD sobre el búfer 3D actual y restaura el estado de renderizado 3D
