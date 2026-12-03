@@ -1,4 +1,4 @@
-// src/grafoEscena.ts: árbol de escena n-ario y pila de matrices para transformaciones jerárquicas y renderizado en WebGL2
+// src/grafoEscena.ts: pila de matrices y árbol de escena n-ario para WebGL2
 
 import { mat3, mat4, vec3 } from 'gl-matrix';
 import {
@@ -33,30 +33,25 @@ export class PilaMatrices {
     this.pila = [mat4.create()];
   }
 
-  // Clona y apila la matriz dada, o la del tope si se omite
-  push(matriz?: mat4): void {
-    if (matriz !== undefined) {
-      this.pila.push(mat4.clone(matriz));
-    } else {
-      this.pila.push(mat4.clone(this.tope()));
+  // Guarda una copia de la matriz en el tope para evitar mutaciones compartidas
+  push(): void {
+    this.pila.push(mat4.clone(this.tope()));
+  }
+
+  // Retira la matriz del tope asegurando que la pila nunca quede vacía
+  pop(): void {
+    if (this.pila.length > 1) {
+      this.pila.pop();
     }
   }
 
-  // Desapila y devuelve la matriz superior, protegiendo la matriz base
-  pop(): mat4 {
-    if (this.pila.length <= 1) {
-      throw new Error('No se puede desapilar la matriz base.');
-    }
-    return this.pila.pop()!;
-  }
-
-  // Devuelve la matriz ubicada en el tope sin extraerla de la pila
+  // Devuelve la matriz actual ubicada en la cima de la pila
   tope(): mat4 {
     return this.pila[this.pila.length - 1];
   }
 }
 
-// NodoEscena representa un nodo del árbol con transformaciones, geometría, material, textura y color directo
+// NodoEscena representa un nodo del árbol con transformaciones, geometría, material y textura opcionales
 export class NodoEscena {
   nombre: string;
   hijos: NodoEscena[];
@@ -127,43 +122,43 @@ export class NodoEscena {
     };
   }
 
-  // Recalcula en CPU las matrices de mundo del subárbol en orden T·Ry·Rx·Rz·S
+  // Recalcula las matrices de mundo del subárbol aplicando T·Ry·Rx·Rz·S en CPU
   actualizarMatricesMundo(pila?: PilaMatrices): void {
     const pilaActiva = pila ?? new PilaMatrices();
+    pilaActiva.push();
 
-    mat4.copy(this.matrizMundo, pilaActiva.tope());
-    mat4.translate(this.matrizMundo, this.matrizMundo, this.posicion);
-    mat4.rotateY(this.matrizMundo, this.matrizMundo, this.rotacion[1]);
-    mat4.rotateX(this.matrizMundo, this.matrizMundo, this.rotacion[0]);
-    mat4.rotateZ(this.matrizMundo, this.matrizMundo, this.rotacion[2]);
-    mat4.scale(this.matrizMundo, this.matrizMundo, this.escala);
+    const actual = pilaActiva.tope();
+    mat4.translate(actual, actual, this.posicion);
+    mat4.rotateY(actual, actual, this.rotacion[1]);
+    mat4.rotateX(actual, actual, this.rotacion[0]);
+    mat4.rotateZ(actual, actual, this.rotacion[2]);
+    mat4.scale(actual, actual, this.escala);
+    mat4.copy(this.matrizMundo, actual);
 
-    pilaActiva.push(this.matrizMundo);
     for (const hijo of this.hijos) {
       hijo.actualizarMatricesMundo(pilaActiva);
     }
     pilaActiva.pop();
   }
 
-  // Dibuja el nodo si es visible y tiene geometría, y luego recorre sus hijos
+  // Dibuja el nodo si es visible y tiene geometría, recorriendo después sus hijos
   renderizar(gl: WebGL2RenderingContext, ff: FixedFunction): void {
     if (!this.visible) {
       return;
     }
 
     if (this.geometria !== null) {
-      // Sube la matriz de mundo del nodo antes de configurar color o iluminación
-      ff.setModelMatrix(this.matrizMundo);
-
       if (ff.isEnabled(LIGHTING)) {
-        // Con iluminación activa, aplica material y actualiza la matriz de normales
+        // Configura material, matriz de modelo y matriz normal antes de dibujar
         if (this.material !== null) {
           ff.setMaterial(this.material);
         }
         mat3.normalFromMat4(matrizNormal, this.matrizMundo);
+        ff.setModelMatrix(this.matrizMundo);
         ff.setNormalMatrix(matrizNormal);
       } else {
-        // Sin iluminación, usa el color directo o blanco neutro para modulación
+        // Sube matriz de modelo y color directo para renderizado sin iluminación
+        ff.setModelMatrix(this.matrizMundo);
         ff.setColor(this.colorUnlit ?? COLOR_UNLIT_NEUTRO);
       }
 
