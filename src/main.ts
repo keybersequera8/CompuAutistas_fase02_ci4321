@@ -190,6 +190,8 @@ let disparoPendiente = false;
 let cPresionada = false;
 // Registra si el jugador presionó F para ciclar la fuerza
 let fPresionada = false;
+// Registra si el jugador presionó V para cambiar el color del tanque
+let vPresionada = false;
 
 // Actualiza el estado de las teclas WASD en la entrada del usuario
 function cambiarTeclaMovimiento(e: KeyboardEvent, activo: boolean): void {
@@ -235,6 +237,11 @@ function setupInput(): void {
       fPresionada = true;
     }
 
+    // Registra la tecla V sin repetición para cambiar el color del tanque
+    if (e.code === 'KeyV' && !e.repeat) {
+      vPresionada = true;
+    }
+
     // Cambiamos el nivel de fuerza
     if (e.code === 'Digit1') state.fuerza = 1;
     if (e.code === 'Digit2') state.fuerza = 2;
@@ -253,7 +260,7 @@ function actualizarVisibilidadProyectil(escena: EscenaJuego): void {
   escena.nodoProyectil.visible = !(enPrimeraPersona && proyectil.estado === 'disponible');
 }
 
-// Procesa reinicio con R, cambio de cámara con C y fuerza con F
+// Procesa reinicio con R, cámara con C, fuerza con F y color con V
 function processInput(escena: EscenaJuego): void {
   // Reiniciamos el tanque y devuelve el proyectil al tubo con R
   if (rPresionada) {
@@ -263,6 +270,7 @@ function processInput(escena: EscenaJuego): void {
     escena.tanque.establecerFuerza(state.fuerza);
     disparoPendiente = false;
     fPresionada = false;
+    vPresionada = false;
 
     escena.tanque.reiniciar();
     escena.raizEscena.actualizarMatricesMundo();
@@ -301,6 +309,12 @@ function processInput(escena: EscenaJuego): void {
     state.fuerza = state.fuerza >= 3 ? 1 : state.fuerza + 1;
     escena.tanque.establecerFuerza(state.fuerza);
     fPresionada = false;
+  }
+
+  // Cambia al siguiente color del tanque en la paleta al pulsar V
+  if (vPresionada) {
+    escena.tanque.siguienteColor();
+    vPresionada = false;
   }
 }
 
