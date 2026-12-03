@@ -24,8 +24,13 @@ import {
 // Importa el generador de mallas esféricas y la clase Proyectil
 import { generarEsfera } from './esfera';
 import { Proyectil } from './proyectil';
-// Importa las funciones de detección de colisiones contra suelo y esferas
-import { colisionanEsferas, colisionaConSuelo } from './colision';
+// Importa las utilidades de colisión para suelo, esferas y obstáculos AABB
+import {
+  colisionanEsferas,
+  colisionaConSuelo,
+  crearCajaDesdePosicionYEscala,
+  type ObstaculoColisionable,
+} from './colision';
 // Importa el grafo de escena y la jerarquía del tanque
 import { NodoEscena, type GeometriaNodo } from './grafoEscena';
 import { Tanque } from './tanque';
@@ -134,6 +139,9 @@ const objetivos: Objetivo[] = [
   { posicion: vec3.fromValues(0, 3.5, -9.5), activo: true },
   { posicion: vec3.fromValues(8, 5.0, -14.0), activo: true },
 ];
+
+// Lista de obstáculos colisionables usada para restringir el desplazamiento del tanque
+const obstaculosColisionables: ObstaculoColisionable[] = [];
 
 // EntradaUsuario almacena el estado activo de las teclas WASD y de las flechas.
 interface EntradaUsuario {
@@ -327,6 +335,40 @@ function crearEscena(
   );
   raizEscena.agregarHijo(nodoProyectil);
 
+  // TEMPORAL PARA PRUEBAS DE COLISIÓN — GABRIEL RECUERDA REEMPLAZAR POR LOS OBSTÁCULOS DEFINITIVOS DEL ESCENARIO!!!!!
+  const posicionCuboPrueba: vec3 = [0, 1, -6];
+  const escalaCuboPrueba: vec3 = [2, 2, 2];
+
+  obstaculosColisionables.push({
+    id: 'cubo_prueba',
+    caja: crearCajaDesdePosicionYEscala(posicionCuboPrueba, escalaCuboPrueba),
+    solido: true,
+  });
+
+  // Agrega el nodo visual del cubo sólido para verlo desde las tres cámaras
+  const nodoCuboPrueba = new NodoEscena('cuboPruebaColision', geometriaCubo);
+  nodoCuboPrueba.establecerColor([0.8, 0.25, 0.2, 1]);
+  nodoCuboPrueba.establecerPosicion(
+    posicionCuboPrueba[0],
+    posicionCuboPrueba[1],
+    posicionCuboPrueba[2],
+  );
+  nodoCuboPrueba.establecerEscala(
+    escalaCuboPrueba[0],
+    escalaCuboPrueba[1],
+    escalaCuboPrueba[2],
+  );
+  raizEscena.agregarHijo(nodoCuboPrueba);
+
+  // Registra un obstáculo no sólido de ejemplo para verificar que se ignora
+  const posicionArbustoEjemplo: vec3 = [3, 0.75, -6];
+  const escalaArbustoEjemplo: vec3 = [1.5, 1.5, 1.5];
+  obstaculosColisionables.push({
+    id: 'arbusto_ejemplo_no_solido',
+    caja: crearCajaDesdePosicionYEscala(posicionArbustoEjemplo, escalaArbustoEjemplo),
+    solido: false,
+  });
+
   return { raizEscena, tanque, nodoProyectil, nodosObjetivos };
 }
 
@@ -336,6 +378,8 @@ function update(t: Tiempo, escena: EscenaJuego): void {
   const dt = t.delta;
 
   escena.tanque.actualizarMovimiento(entradaUsuario, dt);
+  // Resuelve colisiones del tanque contra obstáculos sólidos antes de actualizar matrices
+  escena.tanque.resolverColisiones(obstaculosColisionables);
   escena.tanque.actualizarTorreta(entradaUsuario, dt);
   escena.tanque.actualizarCañon(entradaUsuario, dt);
   escena.tanque.establecerFuerza(state.fuerza);
