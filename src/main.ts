@@ -4,18 +4,20 @@ import './style.css';
 import { mat4, vec3, type ReadonlyMat4 } from 'gl-matrix';
 import { ATTRIB, createFixedFunction, LIGHTING, type FixedFunction } from './vendor/ff/ff';
 import {
+  BILLBOARDS_ESCENA,
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   CLEAR_COLOR,
   CUBE_INDICES,
   CUBE_VERTICES,
   ESCALA_SUELO,
-  GROUND_COLOR,
+  OBSTACULOS_ESCENA,
   POSICION_SUELO,
   CAÑON_VERTICES,
   CAÑON_INDICES,
   NORMAL_OFFSET_BYTES,
   STRIDE_BYTES,
+  UV_OFFSET_BYTES,
   COLOR_PROYECTIL,
   RADIO_PROYECTIL,
   COLOR_OBJETIVO,
@@ -38,8 +40,13 @@ import { NodoEscena, type GeometriaNodo } from './grafoEscena';
 import { Tanque } from './tanque';
 // Importa el controlador de cámaras de la escena
 import { ControladorCamara, TipoCamara } from './camara';
-// Importa la interfaz HUD 2D superpuesta por Camera Stacking
+// Importa la interfaz HUD 2D y el cargador de texturas de la escena
 import { InterfazHUD } from './interfazHUD';
+import { crearTexturasEscena, type TexturasEscena } from './texturas';
+// Importa la clase Skybox para dibujar el cielo envolvente de fondo
+import { Skybox } from './skybox';
+// Importa el sistema de billboards decorativos con transparencia
+import { SistemaBillboards } from './billboards';
 
 // Importa el controlador de tiempo para gestionar el ciclo del juego
 import { Tiempo } from './tiempo';
@@ -77,8 +84,7 @@ function createIndexBuffer(gl: WebGL2RenderingContext, data: Uint16Array): WebGL
   return buffer;
 }
 
-// Step 4. Describe how the vertex data is laid out, using FF's attribute slots.
-// No ATTRIB.COLOR: lit colors come from the material.
+// Crea y devuelve el VAO unificado con posición, normal y coordenadas UV
 function createVAO(gl: WebGL2RenderingContext, vertices: WebGLBuffer, indices: WebGLBuffer): WebGLVertexArrayObject {
   const vao = gl.createVertexArray()!;
   gl.bindVertexArray(vao);
@@ -87,6 +93,9 @@ function createVAO(gl: WebGL2RenderingContext, vertices: WebGLBuffer, indices: W
   gl.vertexAttribPointer(ATTRIB.POSITION, 3, gl.FLOAT, false, STRIDE_BYTES, 0);
   gl.enableVertexAttribArray(ATTRIB.NORMAL);
   gl.vertexAttribPointer(ATTRIB.NORMAL, 3, gl.FLOAT, false, STRIDE_BYTES, NORMAL_OFFSET_BYTES);
+  // Habilita las coordenadas UV de 2 floats en el mismo VAO unificado
+  gl.enableVertexAttribArray(ATTRIB.UV);
+  gl.vertexAttribPointer(ATTRIB.UV, 2, gl.FLOAT, false, STRIDE_BYTES, UV_OFFSET_BYTES);
   // The VAO remembers the ELEMENT_ARRAY_BUFFER bound while it is bound.
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
   gl.bindVertexArray(null);
@@ -223,6 +232,8 @@ let disparoPendiente = false;
 let cPresionada = false;
 // Registra si el jugador presionó F para ciclar la fuerza
 let fPresionada = false;
+// Registra si el jugador presionó V para cambiar el color del tanque
+let vPresionada = false;
 
 // Actualiza el estado de las teclas WASD en la entrada del usuario
 function cambiarTeclaMovimiento(e: KeyboardEvent, activo: boolean): void {
@@ -268,6 +279,11 @@ function setupInput(): void {
       fPresionada = true;
     }
 
+    // Registra la tecla V sin repetición para cambiar el color del tanque
+    if (e.code === 'KeyV' && !e.repeat) {
+      vPresionada = true;
+    }
+
     // Cambiamos el nivel de fuerza
     if (e.code === 'Digit1') state.fuerza = 1;
     if (e.code === 'Digit2') state.fuerza = 2;
@@ -286,7 +302,7 @@ function actualizarVisibilidadProyectil(escena: EscenaJuego): void {
   escena.nodoProyectil.visible = !(enPrimeraPersona && proyectil.estado === 'disponible');
 }
 
-// Procesa reinicio con R, cambio de cámara con C y fuerza con F
+// Procesa reinicio con R, cámara con C, fuerza con F y color con V
 function processInput(escena: EscenaJuego): void {
   // Reiniciamos el tanque y devuelve el proyectil al tubo con R
   if (rPresionada) {
@@ -296,6 +312,7 @@ function processInput(escena: EscenaJuego): void {
     escena.tanque.establecerFuerza(state.fuerza);
     disparoPendiente = false;
     fPresionada = false;
+    vPresionada = false;
 
     escena.tanque.reiniciar();
     escena.raizEscena.actualizarMatricesMundo();
@@ -336,6 +353,12 @@ function processInput(escena: EscenaJuego): void {
     escena.tanque.establecerFuerza(state.fuerza);
     fPresionada = false;
   }
+
+  // Cambia al siguiente color del tanque en la paleta al pulsar V
+  if (vPresionada) {
+    escena.tanque.siguienteColor();
+    vPresionada = false;
+  }
 }
 
 // EscenaJuego agrupa los nodos del grafo de escena necesarios para actualizar y dibujar el juego
@@ -346,22 +369,25 @@ interface EscenaJuego {
   nodosObjetivos: NodoEscena[];
 }
 
-// Crea el árbol de escena inicial con el suelo, tanque, objetivos y proyectil
+// Crea el árbol de escena inicial con el suelo, tanque, objetivos y obstáculos
 function crearEscena(
   geometriaCubo: GeometriaNodo,
   geometriaCañon: GeometriaNodo,
   geometriaProyectil: GeometriaNodo,
   geometriaObjetivo: GeometriaNodo,
+  texturasEscena: TexturasEscena,
 ): EscenaJuego {
   const raizEscena = new NodoEscena('raizEscena');
 
   const nodoSuelo = new NodoEscena('suelo', geometriaCubo);
-  nodoSuelo.establecerColor(GROUND_COLOR);
+  // Usa material blanco para mostrar los colores reales de la textura iluminada
+  nodoSuelo.establecerColor([1, 1, 1, 1]);
+  nodoSuelo.textura = texturasEscena.terreno;
   nodoSuelo.establecerPosicion(...POSICION_SUELO);
   nodoSuelo.establecerEscala(...ESCALA_SUELO);
   raizEscena.agregarHijo(nodoSuelo);
 
-  const tanque = new Tanque(geometriaCubo, geometriaCañon);
+  const tanque = new Tanque(geometriaCubo, geometriaCañon, texturasEscena.tanqueNeutral);
   raizEscena.agregarHijo(tanque.nodoBase);
 
   const nodosObjetivos: NodoEscena[] = [];
@@ -396,8 +422,13 @@ function crearEscena(
   return { raizEscena, tanque, nodoProyectil, nodosObjetivos };
 }
 
-// Actualiza tanque, cañón, proyectil, objetivos, HUD y matrices del grafo en CPU
-function update(t: Tiempo, escena: EscenaJuego, hud: InterfazHUD): void {
+// Actualiza tanque, cañón, proyectil, objetivos, billboards, HUD y matrices del grafo
+function update(
+  t: Tiempo,
+  escena: EscenaJuego,
+  hud: InterfazHUD,
+  billboards: SistemaBillboards,
+): void {
   // Extrae el delta de tiempo en segundos para los cálculos cinemáticos
   const dt = t.delta;
 
@@ -417,6 +448,7 @@ function update(t: Tiempo, escena: EscenaJuego, hud: InterfazHUD): void {
   escena.raizEscena.actualizarMatricesMundo();
   // Calcula la nueva matriz de vista en CPU con el tanque actualizado
   camara.actualizar(escena.tanque);
+  billboards.actualizar(camara.obtenerPosicionOjo());
   const matrizPunta = escena.tanque.nodoPuntaCañon.matrizMundo;
 
   // Ejecuta el disparo pendiente con la matriz de mundo exacta de este cuadro
@@ -478,11 +510,13 @@ function update(t: Tiempo, escena: EscenaJuego, hud: InterfazHUD): void {
   }
 }
 
-// Limpia los buffers, aplica la vista actual y dibuja el grafo 3D y el HUD 2D
+// Limpia los buffers y dibuja el skybox, la escena 3D, los billboards y el HUD
 function render(
   gl: WebGL2RenderingContext,
   ff: FixedFunction,
+  skybox: Skybox,
   raizEscena: NodoEscena,
+  billboards: SistemaBillboards,
   hud: InterfazHUD,
   proyeccionPerspectiva: ReadonlyMat4,
   sol: Sol,
@@ -502,6 +536,7 @@ function render(
   }
   ff.setViewMatrix(camara.obtenerMatrizVista());
   raizEscena.renderizar(gl, ff);
+  billboards.renderizar(gl, ff);
   hud.renderizar(gl, ff, proyeccionPerspectiva);
 }
 
@@ -663,6 +698,7 @@ for (let i = 0; i < 2; i++) {
   escena.raizEscena.actualizarMatricesMundo();
   // Sincroniza la cámara inicial tras el primer cálculo de matrices de mundo
   camara.actualizar(escena.tanque);
+  billboards.actualizar(camara.obtenerPosicionOjo());
   proyectil.actualizarEnReposo(escena.tanque.nodoPuntaCañon.matrizMundo);
   escena.nodoProyectil.establecerPosicion(
     proyectil.posicion[0],

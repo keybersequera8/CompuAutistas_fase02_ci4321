@@ -1,4 +1,4 @@
-// src/ constants.ts: constates de geometría, colores y físicas del juego
+// src/constants.ts: constantes de geometría, colores, tanque, cámara, HUD y física del juego.
 // Usado por el ciclo principal y generadores para crear las primitivas 3D de la escena
 
 // Color del cielo 
@@ -9,6 +9,15 @@ export const GROUND_COLOR: readonly [number, number, number, number] = [0.55, 0.
 
 // Color gris oscuro de la torreta
 export const TURRET_COLOR: readonly [number, number, number, number] = [0.25, 0.25, 0.25, 1];
+
+// Paleta de colores RGBA para modular la textura neutral del tanque
+export const PALETA_COLORES_TANQUE: readonly (readonly [number, number, number, number])[] = [
+  [0.65, 0.68, 0.72, 1], // gris acero
+  [0.35, 0.55, 0.28, 1], // verde militar
+  [0.25, 0.48, 0.78, 1], // azul táctico
+  [0.78, 0.22, 0.22, 1], // rojo carmesí
+  [0.85, 0.72, 0.42, 1], // arena dorado
+];
 
 // Colores de las barras de fuerza
 export const BARRA_ENCENDIDA: readonly [number, number, number, number] = [0.1, 0.95, 0.2, 1];
@@ -27,39 +36,39 @@ export const COLORS: readonly (readonly [number, number, number, number])[] = [
 
 // 24 vertices (4 per face), not 8 corners. A corner is shared by 3 faces, but a vertex holds
 // only one normal. Each face needs its own normal for flat lighting, so each face gets its own 4 vertices
-/** Interleaved vertex data: x, y, z, nx, ny, nz per vertex. Half-size 0.5, counter-clockwise seen from outside. */
+// Datos intercalados por vértice (x, y, z, nx, ny, nz, u, v) con orden antihorario externo
 export const CUBE_VERTICES = new Float32Array([
-  //   x      y      z    nx  ny  nz
+  //   x      y      z    nx  ny  nz  u  v
   // +Z face (front)
-  -0.5, -0.5, 0.5, 0, 0, 1, // bottom left
-  0.5, -0.5, 0.5, 0, 0, 1, // bottom right
-  0.5, 0.5, 0.5, 0, 0, 1, // top right
-  -0.5, 0.5, 0.5, 0, 0, 1, // top left
+  -0.5, -0.5, 0.5, 0, 0, 1, 0, 0, // bottom left
+  0.5, -0.5, 0.5, 0, 0, 1, 1, 0, // bottom right
+  0.5, 0.5, 0.5, 0, 0, 1, 1, 1, // top right
+  -0.5, 0.5, 0.5, 0, 0, 1, 0, 1, // top left
   // -Z face (back)
-  0.5, -0.5, -0.5, 0, 0, -1,
-  -0.5, -0.5, -0.5, 0, 0, -1,
-  -0.5, 0.5, -0.5, 0, 0, -1,
-  0.5, 0.5, -0.5, 0, 0, -1,
+  0.5, -0.5, -0.5, 0, 0, -1, 0, 0,
+  -0.5, -0.5, -0.5, 0, 0, -1, 1, 0,
+  -0.5, 0.5, -0.5, 0, 0, -1, 1, 1,
+  0.5, 0.5, -0.5, 0, 0, -1, 0, 1,
   // +X face (right)
-  0.5, -0.5, 0.5, 1, 0, 0,
-  0.5, -0.5, -0.5, 1, 0, 0,
-  0.5, 0.5, -0.5, 1, 0, 0,
-  0.5, 0.5, 0.5, 1, 0, 0,
+  0.5, -0.5, 0.5, 1, 0, 0, 0, 0,
+  0.5, -0.5, -0.5, 1, 0, 0, 1, 0,
+  0.5, 0.5, -0.5, 1, 0, 0, 1, 1,
+  0.5, 0.5, 0.5, 1, 0, 0, 0, 1,
   // -X face (left)
-  -0.5, -0.5, -0.5, -1, 0, 0,
-  -0.5, -0.5, 0.5, -1, 0, 0,
-  -0.5, 0.5, 0.5, -1, 0, 0,
-  -0.5, 0.5, -0.5, -1, 0, 0,
+  -0.5, -0.5, -0.5, -1, 0, 0, 0, 0,
+  -0.5, -0.5, 0.5, -1, 0, 0, 1, 0,
+  -0.5, 0.5, 0.5, -1, 0, 0, 1, 1,
+  -0.5, 0.5, -0.5, -1, 0, 0, 0, 1,
   // +Y face (top)
-  -0.5, 0.5, 0.5, 0, 1, 0,
-  0.5, 0.5, 0.5, 0, 1, 0,
-  0.5, 0.5, -0.5, 0, 1, 0,
-  -0.5, 0.5, -0.5, 0, 1, 0,
+  -0.5, 0.5, 0.5, 0, 1, 0, 0, 0,
+  0.5, 0.5, 0.5, 0, 1, 0, 1, 0,
+  0.5, 0.5, -0.5, 0, 1, 0, 1, 1,
+  -0.5, 0.5, -0.5, 0, 1, 0, 0, 1,
   // -Y face (bottom)
-  -0.5, -0.5, -0.5, 0, -1, 0,
-  0.5, -0.5, -0.5, 0, -1, 0,
-  0.5, -0.5, 0.5, 0, -1, 0,
-  -0.5, -0.5, 0.5, 0, -1, 0,
+  -0.5, -0.5, -0.5, 0, -1, 0, 0, 0,
+  0.5, -0.5, -0.5, 0, -1, 0, 1, 0,
+  0.5, -0.5, 0.5, 0, -1, 0, 1, 1,
+  -0.5, -0.5, 0.5, 0, -1, 0, 0, 1,
 ]);
 
 /** Two triangles per face, 36 indices. Each face: (0, 1, 2) and (0, 2, 3), both counter-clockwise. */
@@ -81,9 +90,11 @@ for (let i = 0; i <= lados; i++) {
   let angulo = i * 2 * Math.PI / lados;
   let x = Math.cos(angulo);
   let y = Math.sin(angulo);
+  // Mapeo cilíndrico UV alrededor del tubo y de extremo a extremo
+  let u = i / lados;
 
-  verticesCañon.push(x / 2, y / 2, -0.5, x, y, 0);
-  verticesCañon.push(x / 2, y / 2, 0.5, x, y, 0);
+  verticesCañon.push(x / 2, y / 2, -0.5, x, y, 0, u, 0);
+  verticesCañon.push(x / 2, y / 2, 0.5, x, y, 0, u, 1);
 }
 
 // Hacemos los triangulos
@@ -97,8 +108,12 @@ for (let i = 0; i < lados; i++) {
 export const CAÑON_VERTICES = new Float32Array(verticesCañon);
 export const CAÑON_INDICES = new Uint16Array(indicesCañon);
 
-export const STRIDE_BYTES = 6 * 4; // 4 bytes per float (Float32)
+// Tamaño total en bytes de cada vértice (8 floats de 4 bytes)
+export const STRIDE_BYTES = 8 * 4;
+// Desplazamiento en bytes hasta la normal dentro del vértice
 export const NORMAL_OFFSET_BYTES = 3 * 4;
+// Desplazamiento en bytes hasta las coordenadas UV dentro del vértice
+export const UV_OFFSET_BYTES = 6 * 4;
 
 // Color negro en formato RGBA para renderizar el proyectil
 export const COLOR_PROYECTIL: readonly [number, number, number, number] = [0, 0, 0, 1];
@@ -183,6 +198,9 @@ export const VELOCIDAD_DESPLAZAMIENTO_TANQUE: number = 5;
 export const VELOCIDAD_GIRO_TANQUE_RAD: number = Math.PI / 2;
 export const VELOCIDAD_GIRO_TORRETA_RAD: number = Math.PI / 2;
 export const VELOCIDAD_ELEVACION_CAÑON_GRADOS: number = 40;
+// Velocidad angular de elevación del cañón en radianes por segundo
+export const VELOCIDAD_ELEVACION_CAÑON_RAD: number =
+  (VELOCIDAD_ELEVACION_CAÑON_GRADOS * Math.PI) / 180;
 
 // Margen de seguridad y límites permitidos del suelo en X y Z
 export const MARGEN_BORDE_SUELO: number = 2;
@@ -195,6 +213,11 @@ export const LIMITE_SUELO_Z_MAX: number = POSICION_SUELO[2] + LARGO_SUELO / 2 - 
 export const ANGULO_CAÑON_INICIAL_GRADOS: number = 45;
 export const ANGULO_CAÑON_MIN_GRADOS: number = 5;
 export const ANGULO_CAÑON_MAX_GRADOS: number = 90;
+
+// Ángulos inicial, mínimo y máximo de elevación del cañón en radianes
+export const ANGULO_CAÑON_INICIAL_RAD: number = (ANGULO_CAÑON_INICIAL_GRADOS * Math.PI) / 180;
+export const ANGULO_CAÑON_MIN_RAD: number = (ANGULO_CAÑON_MIN_GRADOS * Math.PI) / 180;
+export const ANGULO_CAÑON_MAX_RAD: number = (ANGULO_CAÑON_MAX_GRADOS * Math.PI) / 180;
 
 // Posición local de la cámara en tercera persona detrás y arriba de nodoBase
 export const OFFSET_OJO_TERCERA_PERSONA: readonly [number, number, number] = [0, 4, 10];
@@ -268,3 +291,61 @@ export const RUTAS_TEXTURAS_HUD: RutasTexturasHUD = {
   fuerza3: null,
   mira: null,
 };
+
+// Rutas de imagen opcionales para las texturas 3D de la escena
+export interface RutasTexturasEscena {
+  terreno: string | null;
+  caja: string | null;
+  pared: string | null;
+  skybox: string | null;
+  arbusto: string | null;
+  tanqueNeutral: string | null;
+}
+
+// Mapa de rutas de texturas 3D inicializado sin archivos asignados
+export const RUTAS_TEXTURAS_ESCENA: RutasTexturasEscena = {
+  terreno: null,
+  caja: null,
+  pared: null,
+  skybox: null,
+  arbusto: null,
+  tanqueNeutral: null,
+};
+
+// Definición única de cada obstáculo 3D compartida entre renderizado y colisión AABB
+export interface DefinicionObstaculo {
+  id: string;
+  tipo: 'caja' | 'pared';
+  posicion: [number, number, number];
+  escala: [number, number, number];
+  solido: boolean;
+}
+
+// Lista de cajas y paredes de la escena con posiciones apoyadas sobre el suelo
+export const OBSTACULOS_ESCENA: DefinicionObstaculo[] = [
+  { id: 'caja_central', tipo: 'caja', posicion: [0, 0.75, -6], escala: [1.5, 1.5, 1.5], solido: true },
+  { id: 'caja_izquierda', tipo: 'caja', posicion: [-4, 1, -4], escala: [2, 2, 2], solido: true },
+  { id: 'caja_derecha', tipo: 'caja', posicion: [4, 0.75, -5], escala: [1.5, 1.5, 1.5], solido: true },
+  { id: 'pared_izquierda', tipo: 'pared', posicion: [-7, 1.5, -11], escala: [4, 3, 1], solido: true },
+  { id: 'pared_derecha', tipo: 'pared', posicion: [6, 1.5, -10], escala: [1, 3, 4], solido: true },
+  { id: 'pared_fondo', tipo: 'pared', posicion: [0, 1.5, -18], escala: [8, 3, 1], solido: true },
+];
+
+// Definición de un billboard decorativo con posición sobre el suelo y dimensiones
+export interface DefinicionBillboard {
+  id: string;
+  posicion: [number, number, number];
+  ancho: number;
+  alto: number;
+}
+
+// Lista de arbustos billboard decorativos distribuidos sobre el mapa sin colisión
+export const BILLBOARDS_ESCENA: DefinicionBillboard[] = [
+  { id: 'arbusto_1', posicion: [2.5, 0, -3.5], ancho: 1.6, alto: 1.6 },
+  { id: 'arbusto_2', posicion: [-2.5, 0, -7.5], ancho: 1.8, alto: 1.8 },
+  { id: 'arbusto_3', posicion: [-8, 0, -5], ancho: 2.0, alto: 2.0 },
+  { id: 'arbusto_4', posicion: [8.5, 0, -7], ancho: 1.8, alto: 1.8 },
+  { id: 'arbusto_5', posicion: [-4, 0, -14], ancho: 2.0, alto: 2.0 },
+  { id: 'arbusto_6', posicion: [4, 0, -15], ancho: 1.7, alto: 1.7 },
+  { id: 'arbusto_7', posicion: [0, 0, -21], ancho: 2.2, alto: 2.2 },
+];
