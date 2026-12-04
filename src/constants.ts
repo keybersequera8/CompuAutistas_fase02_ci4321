@@ -2,7 +2,7 @@
 // Usado por el ciclo principal y generadores para crear las primitivas 3D de la escena
 
 // Color del cielo 
-export const CLEAR_COLOR: readonly [number, number, number, number] = [0.53, 0.81, 0.92, 1];
+export const CLEAR_COLOR: readonly [number, number, number, number] = [0, 206/255, 200/255, 1];
 
 // Color del suelo 
 export const GROUND_COLOR: readonly [number, number, number, number] = [0.55, 0.34, 0.19, 1];
@@ -119,9 +119,9 @@ export const GRAVEDAD = -9.8;
 export const RAPIDEZ_FUERZA: readonly [number, number, number] = [8.0, 12.0, 16.0];
 
 // Dimensiones y escala de la base del tanque
-export const ANCHO_BASE_TANQUE: number = 1.6;
-export const ALTO_BASE_TANQUE: number = 0.65;
-export const LARGO_BASE_TANQUE: number = 1.2;
+export const ANCHO_BASE_TANQUE: number = 1.44;
+export const ALTO_BASE_TANQUE: number = 0.814;
+export const LARGO_BASE_TANQUE: number = 2.4;
 export const ESCALA_BASE_TANQUE: readonly [number, number, number] = [
   ANCHO_BASE_TANQUE,
   ALTO_BASE_TANQUE,
@@ -129,9 +129,9 @@ export const ESCALA_BASE_TANQUE: readonly [number, number, number] = [
 ];
 
 // Dimensiones y escala de la torreta superior del tanque
-export const ANCHO_TORRETA: number = 0.9;
-export const ALTO_TORRETA: number = 0.45;
-export const LARGO_TORRETA: number = 0.9;
+export const ANCHO_TORRETA: number = 0.53;
+export const ALTO_TORRETA: number = 0.164;
+export const LARGO_TORRETA: number = 0.53;
 export const ESCALA_TORRETA: readonly [number, number, number] = [
   ANCHO_TORRETA,
   ALTO_TORRETA,
@@ -139,8 +139,8 @@ export const ESCALA_TORRETA: readonly [number, number, number] = [
 ];
 
 // Dimensiones y escala del cañón; su longitud coincide con el montaje de la bala
-export const DIAMETRO_CAÑON: number = 0.3;
-export const LONGITUD_CAÑON: number = 1.3;
+export const DIAMETRO_CAÑON: number = 0.1;
+export const LONGITUD_CAÑON: number = 0.92;
 export const ESCALA_CAÑON: readonly [number, number, number] = [
   DIAMETRO_CAÑON,
   DIAMETRO_CAÑON,
@@ -170,7 +170,7 @@ export const OFFSET_MALLA_BASE_TANQUE: readonly [number, number, number] = [
 ];
 export const OFFSET_PIVOTE_TORRETA: readonly [number, number, number] = [0, ALTO_BASE_TANQUE, 0];
 export const OFFSET_MALLA_TORRETA: readonly [number, number, number] = [0, ALTO_TORRETA / 2, 0];
-export const OFFSET_PIVOTE_CAÑON: readonly [number, number, number] = [0, 0.28, -0.3];
+export const OFFSET_PIVOTE_CAÑON: readonly [number, number, number] = [0, 0.12, -0.2];
 export const OFFSET_MALLA_CAÑON: readonly [number, number, number] = [0, 0, -LONGITUD_CAÑON / 2];
 export const OFFSET_PUNTA_CAÑON: readonly [number, number, number] = [0, 0, -LONGITUD_CAÑON];
 
