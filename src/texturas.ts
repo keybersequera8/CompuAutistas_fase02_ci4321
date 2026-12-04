@@ -348,3 +348,44 @@ export function crearTexturasHUD(gl: WebGL2RenderingContext): TexturasHUD {
     ),
   };
 }
+// Textura de los arbustos
+export function generarTexturaArbusto(): DatosTexturaRGBA {
+  const tamaño = 64;
+  const fondo: ColorRGBA8 = [45, 110, 45, 0];
+  const verdeOscuro: ColorRGBA8 = [34, 96, 36, 255];
+  const verdeMedio: ColorRGBA8 = [56, 138, 52, 255];
+  const verdeClaro: ColorRGBA8 = [88, 174, 72, 255];
+  const tronco: ColorRGBA8 = [102, 66, 36, 255];
+
+  const datos = crearBuferRGBA(tamaño, tamaño, fondo);
+
+  pintarRectangulo(datos, 27, 50, 10, 12, tronco);
+  pintarRectangulo(datos, 10, 26, 44, 26, verdeOscuro);
+  pintarRectangulo(datos, 16, 16, 32, 32, verdeMedio);
+  pintarRectangulo(datos, 22, 10, 20, 18, verdeClaro);
+  pintarRectangulo(datos, 14, 24, 14, 14, verdeClaro);
+  pintarRectangulo(datos, 36, 26, 14, 14, verdeClaro);
+
+  return datos;
+}
+
+// Textura neutra para cambiar el color
+export function generarTexturaTanqueNeutral(): DatosTexturaRGBA {
+  const tamaño = 64;
+  const metal: ColorRGBA8 = [232, 236, 240, 255];
+  const junta: ColorRGBA8 = [196, 202, 210, 255];
+  const remache: ColorRGBA8 = [170, 178, 188, 255];
+
+  const datos = crearBuferRGBA(tamaño, tamaño, metal);
+
+  dibujarBorde(datos, 2, junta);
+  pintarRectangulo(datos, 0, 31, tamaño, 2, junta);
+  pintarRectangulo(datos, 31, 0, 2, tamaño, junta);
+
+  pintarRectangulo(datos, 6, 6, 3, 3, remache);
+  pintarRectangulo(datos, 55, 6, 3, 3, remache);
+  pintarRectangulo(datos, 6, 55, 3, 3, remache);
+  pintarRectangulo(datos, 55, 55, 3, 3, remache);
+
+  return datos;
+}

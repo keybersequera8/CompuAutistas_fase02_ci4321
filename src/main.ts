@@ -4,6 +4,8 @@ import './style.css';
 import { mat4, vec3, type ReadonlyMat4 } from 'gl-matrix';
 import { ATTRIB, createFixedFunction, LIGHTING, type FixedFunction } from './vendor/ff/ff';
 import {
+  BILLBOARDS_ESCENA,
+  PALETA_COLORES_TANQUE,
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   CLEAR_COLOR,
@@ -51,6 +53,9 @@ import { crearManos } from './manos';
 import { Titere } from './titere';
 import { Arbol } from './arbol';
 import { Cajas } from './cajas';
+import { Skybox } from './skybox';
+import { SistemaBillboards } from './billboards';
+import { cargarTexturaDesdeURL, generarTexturaArbusto } from './texturas';
 
 const MAX_DT = 0.1; // seconds
 
@@ -223,6 +228,8 @@ let disparoPendiente = false;
 let cPresionada = false;
 // Registra si el jugador presionó F para ciclar la fuerza
 let fPresionada = false;
+let vPresionada = false;
+let indiceColor = 0;
 
 // Actualiza el estado de las teclas WASD en la entrada del usuario
 function cambiarTeclaMovimiento(e: KeyboardEvent, activo: boolean): void {
@@ -267,6 +274,9 @@ function setupInput(): void {
     if (e.code === 'KeyF' && !e.repeat) {
       fPresionada = true;
     }
+    if (e.code === 'KeyV' && !e.repeat) {
+      vPresionada = true;
+    }
 
     // Cambiamos el nivel de fuerza
     if (e.code === 'Digit1') state.fuerza = 1;
@@ -296,6 +306,8 @@ function processInput(escena: EscenaJuego): void {
     escena.tanque.establecerFuerza(state.fuerza);
     disparoPendiente = false;
     fPresionada = false;
+    vPresionada = false;
+    indiceColor = 0;  
 
     escena.tanque.reiniciar();
     escena.raizEscena.actualizarMatricesMundo();
@@ -335,6 +347,10 @@ function processInput(escena: EscenaJuego): void {
     state.fuerza = state.fuerza >= 3 ? 1 : state.fuerza + 1;
     escena.tanque.establecerFuerza(state.fuerza);
     fPresionada = false;
+  }
+  if (vPresionada) {
+    indiceColor = (indiceColor + 1) % PALETA_COLORES_TANQUE.length;
+    vPresionada = false;
   }
 }
 
@@ -486,6 +502,9 @@ function render(
   hud: InterfazHUD,
   proyeccionPerspectiva: ReadonlyMat4,
   sol: Sol,
+  skybox: Skybox,
+  cieloNegro: WebGLTexture,
+  billboards: SistemaBillboards,
 ): void {
   const cenital = camara.obtenerEstadoHUD().tipo === TipoCamara.Cenital;
 
@@ -496,12 +515,17 @@ function render(
   }
 
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  skybox.dibujar(
+    gl, ff, camara.obtenerMatrizVista(),
+    cenital ? cieloNegro : undefined
+  );
 
   if (!cenital) {
     sol.renderizar(gl, ff, camara.obtenerMatrizVista());
   }
   ff.setViewMatrix(camara.obtenerMatrizVista());
   raizEscena.renderizar(gl, ff);
+  billboards.renderizar(gl, ff);
   hud.renderizar(gl, ff, proyeccionPerspectiva);
 }
 
@@ -677,6 +701,30 @@ for (let i = 0; i < 2; i++) {
   const proyeccionPerspectiva = setupScene(ff);
   setupInput();
   const sol = new Sol(gl);
+  // Conservamos los colores que ya tenia el cielo
+  const cielo = cargarTexturaDesdeURL(gl, null, {
+    ancho: 1,
+    alto: 1,
+    pixeles: new Uint8Array(
+      CLEAR_COLOR.map(c => Math.round(c * 255))
+    )
+  });
+
+  const cieloNegro = cargarTexturaDesdeURL(gl, null, {
+    ancho: 1,
+    alto: 1,
+    pixeles: new Uint8Array([0, 0, 0, 255])
+  });
+
+  const skybox = new Skybox(gl, cielo);
+
+  const arbusto = cargarTexturaDesdeURL(
+    gl, null, generarTexturaArbusto(), 'linear'
+  );
+
+  const billboards = new SistemaBillboards(
+    gl, BILLBOARDS_ESCENA, arbusto
+  );
 
   // Inicializa el HUD ortográfico y lo sincroniza con cámara, fuerza y puntaje iniciales
   const hud = new InterfazHUD(gl);
@@ -725,9 +773,18 @@ for (let i = 0; i < 2; i++) {
       );
     }
     update(tiempo, escena, hud);
-    actualizarAspecto(camara.obtenerEstadoHUD().tipo === TipoCamara.TerceraPersona, cenital);
+    actualizarAspecto(
+      camara.obtenerEstadoHUD().tipo === TipoCamara.TerceraPersona,
+      cenital, indiceColor
+    );
+
+    billboards.actualizar(camara.obtenerPosicionOjo());
     sol.actualizar(tiempo.total);
-    render(gl, ff, escena.raizEscena, hud, proyeccionPerspectiva, sol);
+
+    render(
+      gl, ff, escena.raizEscena, hud, proyeccionPerspectiva,
+      sol, skybox, cieloNegro, billboards
+    );
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

@@ -1,8 +1,8 @@
 import { vec3 } from 'gl-matrix';
 import { ATTRIB, TEXTURE_UNIT } from './vendor/ff/ff';
 import { NodoEscena, type GeometriaNodo } from './grafoEscena';
-import { cargarTexturaDesdeURL } from './texturas';
-import { CAÑON_VERTICES, CAÑON_INDICES } from './constants';
+import { cargarTexturaDesdeURL, generarTexturaTanqueNeutral } from './texturas';
+import { CAÑON_VERTICES, CAÑON_INDICES, PALETA_COLORES_TANQUE } from './constants';
 import type { Tanque } from './tanque';
 import { generarEsfera } from './esfera';
 
@@ -82,6 +82,11 @@ export function prepararAspectoTanque(gl: WebGL2RenderingContext, tanque: Tanque
   const lado = cargarTexturaDesdeURL(
     gl, '/texturas/tanque_lado.png', fondo, 'linear'
   );
+  const neutra = cargarTexturaDesdeURL(
+    gl, null, generarTexturaTanqueNeutral(), 'linear'
+  );
+
+  const carasRestantes: NodoEscena[] = [];
 
   const piezas: {
     nodo: NodoEscena;
@@ -193,6 +198,7 @@ export function prepararAspectoTanque(gl: WebGL2RenderingContext, tanque: Tanque
     otrasCaras.textura = frente;
     otrasCaras.establecerColor([1, 1, 1, 1]);
     padre.agregarHijo(otrasCaras);
+    carasRestantes.push(otrasCaras);
   }
 
   // Armamos la parte de abajo
@@ -414,10 +420,27 @@ export function prepararAspectoTanque(gl: WebGL2RenderingContext, tanque: Tanque
   );
 
   // Cambiamos el aspecto segun la camara
-  return function actualizarAspecto(dibujos: boolean, cenital = false) {
+  let colorAnterior = 0;
+
+  return function actualizarAspecto(dibujos: boolean, cenital = false, indiceColor = 0) {
+    if (colorAnterior !== indiceColor) {
+      const color = PALETA_COLORES_TANQUE[indiceColor];
+
+      for (const pieza of piezas) {
+        pieza.nodo.establecerColor(color);
+      }
+
+      for (const cara of carasRestantes) {
+        cara.establecerColor(color);
+      }
+
+      colorAnterior = indiceColor;
+    }
+
     real.visible = cenital;
     baseFrente.textura = cenital ? frenteReal : frente;
     ojos.visible = dibujos;
+
     for (const pieza of piezas) {
       if (dibujos) {
         pieza.nodo.geometria = pieza.conDibujos;
@@ -425,6 +448,10 @@ export function prepararAspectoTanque(gl: WebGL2RenderingContext, tanque: Tanque
       } else {
         pieza.nodo.geometria = pieza.sinDibujos;
         pieza.nodo.textura = frente;
+
+        if (indiceColor !== 0 && pieza.nodo === tanque.mallaCañon) {
+          pieza.nodo.textura = neutra;
+        }
       }
     }
   };

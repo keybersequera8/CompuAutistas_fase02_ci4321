@@ -1,6 +1,6 @@
 // src/camara.ts: gestiona los modos de cámara y calcula la matriz de vista en WebGL2
 
-import { mat4, vec3 } from 'gl-matrix';
+import { mat4, vec3, type ReadonlyVec3 } from 'gl-matrix';
 import {
   ALTURA_CAMARA_CENITAL,
   DISTANCIA_MIRA_PRIMERA_PERSONA,
@@ -89,6 +89,9 @@ export class ControladorCamara {
   // Devuelve la matriz de vista actual lista para enviar al renderizador
   obtenerMatrizVista(): mat4 {
     return this.matrizVista;
+  }
+  obtenerPosicionOjo(): ReadonlyVec3 {
+    return this.ojoMundo;
   }
 
   // Actualiza la matriz de vista según la cámara activa y el estado del tanque
