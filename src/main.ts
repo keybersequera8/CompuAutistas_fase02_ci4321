@@ -50,6 +50,14 @@ import { SistemaBillboards } from './billboards';
 
 // Importa el controlador de tiempo para gestionar el ciclo del juego
 import { Tiempo } from './tiempo';
+import { Sol } from './sol';
+import { prepararAspectoTanque } from './aspectoTanque';
+import { Bombona } from './bombona';
+import { Fantasma } from './fantasma';
+import { crearManos } from './manos';
+import { Titere } from './titere';
+import { Arbol } from './arbol';
+import { Cajas } from './cajas';
 
 const MAX_DT = 0.1; // seconds
 
@@ -138,6 +146,40 @@ const state = { fuerza: 1, puntaje: 0 };
 const proyectil = new Proyectil();
 // Instancia el controlador encargado de gestionar los modos de cámara
 const camara = new ControladorCamara();
+const musica = new Audio('/musica/hubert.mp3');
+musica.loop = false;
+const respiracion = new Audio('/musica/respiracion.mp3');
+respiracion.loop = false;
+
+// Ponemos musica segun la camara
+function actualizarMusica(): void {
+  if (camara.obtenerEstadoHUD().tipo === TipoCamara.TerceraPersona) {
+    if (musica.paused && !musica.ended) {
+      musica.play().catch(() => {});
+    }
+  } else {
+    musica.pause();
+    musica.currentTime = 0;
+  }
+  if (camara.obtenerEstadoHUD().tipo === TipoCamara.PrimeraPersona) {
+    if (respiracion.paused && !respiracion.ended) {
+      respiracion.play().catch(() => {});
+    }
+  } else {
+    respiracion.pause();
+    respiracion.currentTime = 0;
+  }
+}
+
+actualizarMusica();
+
+// Iniciamos la musica al interactuar con el juego
+window.addEventListener('pointerdown', actualizarMusica);
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyC') {
+    actualizarMusica();
+  }
+});
 
 // Representa un blanco esférico flotante con su posición y estado de visibilidad
 interface Objetivo {
@@ -300,6 +342,7 @@ function processInput(escena: EscenaJuego): void {
   // Cambia a la siguiente cámara disponible si se presionó C
   if (cPresionada) {
     camara.siguienteCamara();
+    actualizarMusica();
     actualizarVisibilidadProyectil(escena);
     cPresionada = false;
   }
@@ -367,30 +410,14 @@ function crearEscena(
   );
   raizEscena.agregarHijo(nodoProyectil);
 
-  // Crea cada obstáculo visual y su caja AABB desde la misma definición
-  for (const obstaculo of OBSTACULOS_ESCENA) {
-    const nodoObstaculo = new NodoEscena(obstaculo.id, geometriaCubo);
-    nodoObstaculo.establecerColor([1, 1, 1, 1]);
-    nodoObstaculo.textura =
-      obstaculo.tipo === 'caja' ? texturasEscena.caja : texturasEscena.pared;
-    nodoObstaculo.establecerPosicion(
-      obstaculo.posicion[0],
-      obstaculo.posicion[1],
-      obstaculo.posicion[2],
-    );
-    nodoObstaculo.establecerEscala(
-      obstaculo.escala[0],
-      obstaculo.escala[1],
-      obstaculo.escala[2],
-    );
-    raizEscena.agregarHijo(nodoObstaculo);
-
-    obstaculosColisionables.push({
-      id: obstaculo.id,
-      caja: crearCajaDesdePosicionYEscala(obstaculo.posicion, obstaculo.escala),
-      solido: obstaculo.solido,
-    });
-  }
+  // Registra un obstáculo no sólido de ejemplo para verificar que se ignora
+  const posicionArbustoEjemplo: vec3 = [3, 0.75, -6];
+  const escalaArbustoEjemplo: vec3 = [1.5, 1.5, 1.5];
+  obstaculosColisionables.push({
+    id: 'arbusto_ejemplo_no_solido',
+    caja: crearCajaDesdePosicionYEscala(posicionArbustoEjemplo, escalaArbustoEjemplo),
+    solido: false,
+  });
 
   return { raizEscena, tanque, nodoProyectil, nodosObjetivos };
 }
@@ -404,6 +431,11 @@ function update(
 ): void {
   // Extrae el delta de tiempo en segundos para los cálculos cinemáticos
   const dt = t.delta;
+
+  // Volvemos a activar los objetivos
+  for (const objetivo of objetivos) {
+    objetivo.activo = true;
+  }
 
   escena.tanque.actualizarMovimiento(entradaUsuario, dt);
   // Resuelve colisiones del tanque contra obstáculos sólidos antes de actualizar matrices
@@ -487,11 +519,22 @@ function render(
   billboards: SistemaBillboards,
   hud: InterfazHUD,
   proyeccionPerspectiva: ReadonlyMat4,
+  sol: Sol,
 ): void {
+  const cenital = camara.obtenerEstadoHUD().tipo === TipoCamara.Cenital;
+
+  if (cenital) {
+    gl.clearColor(0, 0, 0, 1);
+  } else {
+    gl.clearColor(...CLEAR_COLOR);
+  }
+
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  const matrizVista = camara.obtenerMatrizVista();
-  ff.setProjectionMatrix(proyeccionPerspectiva);
-  skybox.dibujar(gl, ff, matrizVista);
+
+  if (!cenital) {
+    sol.renderizar(gl, ff, camara.obtenerMatrizVista());
+  }
+  ff.setViewMatrix(camara.obtenerMatrizVista());
   raizEscena.renderizar(gl, ff);
   billboards.renderizar(gl, ff);
   hud.renderizar(gl, ff, proyeccionPerspectiva);
@@ -529,19 +572,127 @@ function run(canvas: HTMLCanvasElement): void {
     vao: vaoObjetivo,
     numIndices: mallaObjetivo.indices.length,
   };
-  // Carga o genera las texturas de la escena 3D
-  const texturasEscena = crearTexturasEscena(gl);
-  // Crea el skybox envolvente usando la textura de cielo cargada
-  const skybox = new Skybox(gl, texturasEscena.skybox);
-  // Crea los billboards de arbustos sin agregarlos a las colisiones
-  const billboards = new SistemaBillboards(gl, BILLBOARDS_ESCENA, texturasEscena.arbusto);
-  const escena = crearEscena(
-    geometriaCubo,
-    geometriaCañon,
-    geometriaProyectil,
-    geometriaObjetivo,
-    texturasEscena,
+  const escena = crearEscena(geometriaCubo, geometriaCañon, geometriaProyectil, geometriaObjetivo);
+  const actualizarAspecto = prepararAspectoTanque(gl, escena.tanque);
+  const manos = crearManos(gl);
+  escena.tanque.nodoBase.agregarHijo(manos);
+  const bombona = new Bombona(gl);
+  escena.raizEscena.agregarHijo(bombona);
+  const fantasma = new Fantasma(gl);
+  escena.raizEscena.agregarHijo(fantasma);
+
+  // Agregamos la bombona como obstaculo
+  obstaculosColisionables.push({
+    id: 'bombona',
+    caja: crearCajaDesdePosicionYEscala(
+      [bombona.posicion[0], bombona.posicion[1] + 1.24, bombona.posicion[2]],
+      [1.2, 2.48, 1.2]
+    ),
+    solido: true
+  });
+  
+  // Agregamos el fantasma como obstaculo
+  const obstaculoFantasma: ObstaculoColisionable = {
+    id: 'fantasma_cadaver',
+    caja: crearCajaDesdePosicionYEscala(
+      [fantasma.posicion[0], 1.35, fantasma.posicion[2]],
+      [2.2, 2.7, 1.4]
+    ),
+    solido: true
+  };
+
+  obstaculosColisionables.push(obstaculoFantasma);
+  const titere = new Titere(gl, geometriaCubo);
+  escena.raizEscena.agregarHijo(titere);
+
+  // Agregamos el titere como obstaculo
+  obstaculosColisionables.push({
+    id: 'titere_poste',
+    caja: crearCajaDesdePosicionYEscala(
+      [titere.posicion[0] - 0.4, 1.6, titere.posicion[2]],
+      [1.9, 3.2, 1.2]
+    ),
+    solido: true
+  });
+
+  const arbol = new Arbol(gl);
+  escena.raizEscena.agregarHijo(arbol);
+  const cadaver = arbol.crearCadaver(gl);
+  escena.raizEscena.agregarHijo(cadaver);
+
+  // Agregamos el arbol como obstaculo
+  obstaculosColisionables.push({
+    id: 'arbol',
+    caja: crearCajaDesdePosicionYEscala(
+      [arbol.posicion[0], 1.95, arbol.posicion[2]],
+      [1.7, 3.9, 1.7]
+    ),
+    solido: true
+  });
+
+const cajas = new Cajas(gl);
+escena.raizEscena.agregarHijo(cajas);
+
+  // Usamos las caras de las bolas de plastilina (o serafines) para los objetivos
+  const carasObjetivos = [
+    cajas.crearCaraObjetivo('enojada', RADIO_OBJETIVO),
+    cajas.crearCaraObjetivo('feliz', RADIO_OBJETIVO),
+    cajas.crearCaraObjetivo('sorprendida', RADIO_OBJETIVO)
+  ];
+
+  for (let i = 0; i < carasObjetivos.length; i++) {
+    escena.nodosObjetivos[i].agregarHijo(carasObjetivos[i]);
+  }
+
+  // Ponemos las 3 bolas en el lugar del cadaver
+  const bolasPiso = new NodoEscena('bolasPiso');
+
+  bolasPiso.establecerPosicion(
+    cadaver.posicion[0], 0, cadaver.posicion[2]
   );
+
+  const expresiones = ['feliz', 'enojada', 'maliciosa'] as const;
+
+  for (let i = 0; i < 3; i++) {
+    const bola = cajas.crearCaraObjetivo(expresiones[i], 0.32);
+
+    bola.establecerPosicion((i - 1) * 0.64, 0.32, 0);
+
+    bolasPiso.agregarHijo(bola);
+  }
+
+  escena.raizEscena.agregarHijo(bolasPiso);
+
+  const hombresObjetivos = arbol.crearHombresObjetivo(
+    gl, objetivos.map(o => o.posicion[1]), RADIO_OBJETIVO
+  );
+
+  for (let i = 0; i < objetivos.length; i++) {
+    const [x, , z] = objetivos[i].posicion;
+    const h = hombresObjetivos[i];
+
+    escena.nodosObjetivos[i].agregarHijo(h.hombre);
+
+    cajas.agregarBaseObjetivo(x, z + h.zCaja, h.alto);
+  }
+
+// Agregamos las 2 cajas de abajo como obstaculos
+for (let i = 0; i < 2; i++) {
+  const [x, y, z] = cajas.posiciones[i];
+
+  obstaculosColisionables.push({
+    id: 'caja' + i,
+    caja: crearCajaDesdePosicionYEscala(
+      [
+        cajas.posicion[0] + x,
+        cajas.posicion[1] + y,
+        cajas.posicion[2] + z
+      ],
+      [1.8, 1.8, 1.8]
+    ),
+    solido: true
+  });
+}
 
   // Inicializa las matrices del grafo y ubica el proyectil en la punta del cañón
   escena.raizEscena.actualizarMatricesMundo();
@@ -561,6 +712,7 @@ function run(canvas: HTMLCanvasElement): void {
   setupState(gl, canvas);
   const proyeccionPerspectiva = setupScene(ff);
   setupInput();
+  const sol = new Sol(gl);
 
   // Inicializa el HUD ortográfico y lo sincroniza con cámara, fuerza y puntaje iniciales
   const hud = new InterfazHUD(gl);
@@ -580,8 +732,38 @@ function run(canvas: HTMLCanvasElement): void {
     }
 
     processInput(escena);
-    update(tiempo, escena, hud, billboards);
-    render(gl, ff, skybox, escena.raizEscena, billboards, hud, proyeccionPerspectiva);
+    const cenital = camara.obtenerEstadoHUD().tipo === TipoCamara.Cenital;
+    manos.visible = !cenital;
+    titere.actualizar(cenital);
+    arbol.actualizar(cenital);
+    cadaver.visible = cenital;
+    bolasPiso.visible = !cenital;
+    cajas.actualizar(cenital);
+    // Cambiamos la apariencia de los objetivos segun la camara
+    for (let i = 0; i < carasObjetivos.length; i++) {
+      escena.nodosObjetivos[i].geometria = null;
+      hombresObjetivos[i].hombre.visible = cenital;
+      carasObjetivos[i].visible = !cenital;
+    }
+    fantasma.actualizar(tiempo.total, cenital);
+
+    const x = fantasma.posicion[0];
+    const z = fantasma.posicion[2];
+
+    // Cambiamos la caja de colision segun lo que estamos mostrando
+    if (cenital) {
+      obstaculoFantasma.caja = crearCajaDesdePosicionYEscala(
+        [x, 0.30, z], [3.7, 0.6, 1.4]
+      );
+    } else {
+      obstaculoFantasma.caja = crearCajaDesdePosicionYEscala(
+        [x, 1.35, z], [2.2, 2.7, 1.4]
+      );
+    }
+    update(tiempo, escena, hud);
+    actualizarAspecto(camara.obtenerEstadoHUD().tipo === TipoCamara.TerceraPersona, cenital);
+    sol.actualizar(tiempo.total);
+    render(gl, ff, escena.raizEscena, hud, proyeccionPerspectiva, sol);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
